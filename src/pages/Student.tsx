@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Layout } from "@/components/layout/Layout";
 import { Upload, FileCheck, FileText, Award, Loader2, Mail, CheckCircle, AlertCircle, Hash } from "lucide-react";
+import { MotionReveal, AmbientBackground } from "@/components/ui/motion";
 import { useAuth } from "@/hooks/useAuth";
 import { useCertificates } from "@/hooks/useCertificates";
 import { CertificateCard } from "@/components/student/CertificateCard";
@@ -108,10 +109,11 @@ const Student = () => {
       )}
 
       {/* Hero Section */}
-      <section className="py-16 bg-gradient-to-b from-secondary/50 to-background">
-        <div className="container mx-auto px-4">
+      <section className="relative py-16 bg-gradient-to-b from-secondary/50 to-background overflow-hidden">
+        <AmbientBackground />
+        <div className="container relative z-10 mx-auto px-4">
           <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-8">
-            <div className="max-w-2xl">
+            <MotionReveal variant="right" className="max-w-2xl">
               <div className="flex flex-wrap items-center gap-3 mb-4">
                 <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-success/10 text-success text-sm font-medium">
                   <Award className="w-4 h-4" />
@@ -138,10 +140,12 @@ const Student = () => {
               <p className="text-lg text-muted-foreground">
                 Your verified certificates await ✨ See your achievements and generate your CV. Your potential is ready to shine!
               </p>
-            </div>
+            </MotionReveal>
 
             {/* Notifications Panel */}
-            <NotificationsPanel certificates={certificates} />
+            <MotionReveal variant="left" delay={120}>
+              <NotificationsPanel certificates={certificates} />
+            </MotionReveal>
           </div>
         </div>
       </section>
@@ -150,50 +154,56 @@ const Student = () => {
       <section className="py-12">
         <div className="container mx-auto px-4">
           <div className="grid sm:grid-cols-3 gap-6">
-            <Link
-              to="/verify"
-              className="bg-card rounded-3xl p-6 shadow-soft border border-border/50 hover:shadow-elevated hover:border-primary/40 hover:-translate-y-2 transition-all duration-300 group"
-            >
-              <div className="w-14 h-14 rounded-2xl gradient-hero flex items-center justify-center mb-4 group-hover:scale-110 group-hover:shadow-md transition-all duration-300">
-                <Upload className="w-7 h-7 text-primary-foreground" />
-              </div>
-              <h3 className="font-display text-lg font-semibold text-foreground mb-2 group-hover:text-primary transition-colors">
-                Upload Certificate
-              </h3>
-              <p className="text-muted-foreground text-sm">
-                Add new certificates for instant verification
-              </p>
-            </Link>
+            <MotionReveal variant="up" delay={0}>
+              <Link
+                to="/verify"
+                className="block h-full bg-card rounded-3xl p-6 shadow-soft border border-border/50 hover:shadow-elevated hover:border-primary/40 hover:-translate-y-2 transition-all duration-300 group"
+              >
+                <div className="w-14 h-14 rounded-2xl gradient-hero flex items-center justify-center mb-4 group-hover:scale-110 group-hover:shadow-md transition-all duration-300">
+                  <Upload className="w-7 h-7 text-primary-foreground" />
+                </div>
+                <h3 className="font-display text-lg font-semibold text-foreground mb-2 group-hover:text-primary transition-colors">
+                  Upload Certificate
+                </h3>
+                <p className="text-muted-foreground text-sm">
+                  Add new certificates for instant verification
+                </p>
+              </Link>
+            </MotionReveal>
 
-            <Link
-              to="#certificates"
-              className="bg-card rounded-3xl p-6 shadow-soft border border-border/50 hover:shadow-elevated hover:border-primary/40 hover:-translate-y-2 transition-all duration-300 group"
-            >
-              <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center mb-4 group-hover:scale-110 group-hover:bg-primary/20 transition-all duration-300">
-                <FileCheck className="w-7 h-7 text-primary" />
-              </div>
-              <h3 className="font-display text-lg font-semibold text-foreground mb-2 group-hover:text-primary transition-colors">
-                View Verified Certificates
-              </h3>
-              <p className="text-muted-foreground text-sm">
-                Browse all your verified credentials
-              </p>
-            </Link>
+            <MotionReveal variant="up" delay={90}>
+              <Link
+                to="#certificates"
+                className="block h-full bg-card rounded-3xl p-6 shadow-soft border border-border/50 hover:shadow-elevated hover:border-primary/40 hover:-translate-y-2 transition-all duration-300 group"
+              >
+                <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center mb-4 group-hover:scale-110 group-hover:bg-primary/20 transition-all duration-300">
+                  <FileCheck className="w-7 h-7 text-primary" />
+                </div>
+                <h3 className="font-display text-lg font-semibold text-foreground mb-2 group-hover:text-primary transition-colors">
+                  View Verified Certificates
+                </h3>
+                <p className="text-muted-foreground text-sm">
+                  Browse all your verified credentials
+                </p>
+              </Link>
+            </MotionReveal>
 
-            <Link
-              to="/generate-cv"
-              className="bg-card rounded-3xl p-6 shadow-soft border border-border/50 hover:shadow-elevated hover:border-accent/40 hover:-translate-y-2 transition-all duration-300 group"
-            >
-              <div className="w-14 h-14 rounded-2xl gradient-accent flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                <FileText className="w-7 h-7 text-accent-foreground" />
-              </div>
-              <h3 className="font-display text-lg font-semibold text-foreground mb-2">
-                Generate CV
-              </h3>
-              <p className="text-muted-foreground text-sm">
-                Create a professional CV from your achievements
-              </p>
-            </Link>
+            <MotionReveal variant="up" delay={180}>
+              <Link
+                to="/generate-cv"
+                className="block h-full bg-card rounded-3xl p-6 shadow-soft border border-border/50 hover:shadow-elevated hover:border-primary/40 hover:-translate-y-2 transition-all duration-300 group"
+              >
+                <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center mb-4 group-hover:scale-110 group-hover:bg-primary/20 transition-all duration-300">
+                  <FileText className="w-7 h-7 text-primary" />
+                </div>
+                <h3 className="font-display text-lg font-semibold text-foreground mb-2 group-hover:text-primary transition-colors">
+                  Generate CV
+                </h3>
+                <p className="text-muted-foreground text-sm">
+                  Create a professional CV from your achievements
+                </p>
+              </Link>
+            </MotionReveal>
           </div>
         </div>
       </section>
@@ -201,7 +211,8 @@ const Student = () => {
       {/* My Certificate ID Section */}
       <section className="py-8">
         <div className="container mx-auto px-4">
-          <div className="max-w-xl bg-card rounded-3xl p-7 shadow-soft border border-border/50">
+          <MotionReveal variant="up" delay={100}>
+            <div className="max-w-xl bg-card rounded-3xl p-7 shadow-soft border border-border/50">
             <h3 className="font-display text-lg font-semibold text-foreground mb-1 flex items-center gap-2">
               <Hash className="w-5 h-5 text-primary" />
               My Certificate ID
@@ -219,20 +230,21 @@ const Student = () => {
                   placeholder="e.g. EDU-2025-001"
                 />
               </div>
-              <Button variant="hero" asChild>
+              <Button variant="hero" className="btn-shimmer" asChild>
                 <Link to={`/verify`}>
                   Verify
                 </Link>
               </Button>
             </div>
           </div>
+          </MotionReveal>
         </div>
       </section>
 
       {/* Verified Certificates */}
       <section id="certificates" className="py-12 pb-24">
         <div className="container mx-auto px-4">
-          <div className="flex items-center justify-between mb-8">
+          <MotionReveal variant="up" className="flex items-center justify-between mb-8">
             <div>
               <h2 className="font-display text-2xl font-bold text-foreground mb-2">
                 Your Certificates
@@ -241,13 +253,13 @@ const Student = () => {
                 All your credentials in one place ({verifiedCertificates.length} verified)
               </p>
             </div>
-            <Button variant="hero" asChild>
+            <Button variant="hero" className="btn-shimmer" asChild>
               <Link to="/verify">
                 <Upload className="w-4 h-4" />
                 Add New
               </Link>
             </Button>
-          </div>
+          </MotionReveal>
 
           {loading ? (
             <div className="flex items-center justify-center py-16">
@@ -255,12 +267,13 @@ const Student = () => {
             </div>
           ) : certificates.length > 0 ? (
             <div className="grid gap-4">
-              {certificates.map((cert) => (
-                <CertificateCard 
-                  key={cert.id} 
-                  certificate={cert} 
-                  onDelete={handleDelete}
-                />
+              {certificates.map((cert, index) => (
+                <MotionReveal key={cert.id} variant="up" delay={index * 80}>
+                  <CertificateCard 
+                    certificate={cert} 
+                    onDelete={handleDelete}
+                  />
+                </MotionReveal>
               ))}
             </div>
           ) : (

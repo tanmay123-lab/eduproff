@@ -583,6 +583,7 @@ const Auth = () => {
                 </>
               )}
             </div>
+            </MotionReveal>
           </div>
         </div>
       </section>

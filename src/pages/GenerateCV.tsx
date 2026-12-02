@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Layout } from "@/components/layout/Layout";
 import { FileText, Download, Award, Loader2, CheckCircle } from "lucide-react";
+import { MotionReveal, AmbientBackground } from "@/components/ui/motion";
 import { useAuth } from "@/hooks/useAuth";
 import { useCertificates } from "@/hooks/useCertificates";
 import { toast } from "sonner";
@@ -183,10 +184,11 @@ const GenerateCV = () => {
   return (
     <Layout>
       {/* Hero Section */}
-      <section className="py-16 bg-gradient-to-b from-secondary/50 to-background">
-        <div className="container mx-auto px-4">
-          <div className="max-w-2xl mx-auto text-center">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-accent/10 text-accent text-sm font-medium mb-4">
+      <section className="relative py-16 bg-gradient-to-b from-secondary/50 to-background overflow-hidden">
+        <AmbientBackground />
+        <div className="container relative z-10 mx-auto px-4">
+          <MotionReveal variant="up" className="max-w-2xl mx-auto text-center">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-sm font-medium mb-4">
               <FileText className="w-4 h-4" />
               CV Generator
             </div>
@@ -198,7 +200,7 @@ const GenerateCV = () => {
               Create a beautiful CV featuring your verified certificates. 
               Stand out with authenticated credentials! 📄✨
             </p>
-          </div>
+          </MotionReveal>
         </div>
       </section>
 
@@ -207,7 +209,7 @@ const GenerateCV = () => {
         <div className="container mx-auto px-4">
           <div className="max-w-2xl mx-auto">
             {/* Verified Certificates Summary */}
-            <div className="bg-card rounded-3xl p-6 shadow-soft border border-border/50 mb-8">
+            <MotionReveal variant="up" delay={80} className="bg-card rounded-3xl p-6 shadow-soft border border-border/50 mb-8">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-2xl bg-success/10 flex items-center justify-center">
                   <Award className="w-5 h-5 text-success" />
@@ -251,10 +253,10 @@ const GenerateCV = () => {
                   </Button>
                 </div>
               )}
-            </div>
+            </MotionReveal>
 
             {/* CV Form */}
-            <div className="bg-card rounded-3xl p-6 shadow-soft border border-border/50">
+            <MotionReveal variant="up" delay={160} className="bg-card rounded-3xl p-6 shadow-soft border border-border/50">
               <h3 className="font-display text-lg font-semibold text-foreground mb-6">
                 Your Information
               </h3>
@@ -328,7 +330,7 @@ const GenerateCV = () => {
                 <Button
                   variant="hero"
                   size="xl"
-                  className="w-full"
+                  className="w-full btn-shimmer"
                   onClick={generatePDF}
                   disabled={isGenerating || !fullName.trim()}
                 >
@@ -345,7 +347,7 @@ const GenerateCV = () => {
                   )}
                 </Button>
               </div>
-            </div>
+            </MotionReveal>
           </div>
         </div>
       </section>

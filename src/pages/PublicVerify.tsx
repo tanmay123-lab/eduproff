@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Search, CheckCircle, XCircle, Clock, Shield, Award, Building, Calendar } from "lucide-react";
+import { MotionReveal, AmbientBackground } from "@/components/ui/motion";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 
@@ -110,11 +111,12 @@ export default function PublicVerify() {
 
   return (
     <Layout>
-      <div className="min-h-[calc(100vh-4rem)] bg-gradient-to-b from-background to-secondary/20 py-12">
-        <div className="container mx-auto px-4 max-w-2xl">
+      <div className="relative min-h-[calc(100vh-4rem)] bg-gradient-to-b from-background to-secondary/20 py-12 overflow-hidden">
+        <AmbientBackground />
+        <div className="container relative z-10 mx-auto px-4 max-w-2xl">
           {/* Header */}
-          <div className="text-center mb-8">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl gradient-hero mb-4 shadow-glow-primary">
+          <MotionReveal variant="up" className="text-center mb-8">
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl gradient-hero mb-4 shadow-glow-primary animate-float-slow">
               <Shield className="w-8 h-8 text-primary-foreground" />
             </div>
             <h1 className="text-3xl md:text-4xl font-display font-bold text-foreground mb-2">
@@ -123,10 +125,11 @@ export default function PublicVerify() {
             <p className="text-muted-foreground max-w-md mx-auto">
               Enter a certificate ID to verify its authenticity on the EduProof platform.
             </p>
-          </div>
+          </MotionReveal>
 
           {/* Search Card */}
-          <Card className="mb-6 shadow-lg">
+          <MotionReveal variant="scale" delay={100}>
+            <Card className="mb-6 shadow-lg">
             <CardHeader>
               <CardTitle className="text-lg">Certificate Lookup</CardTitle>
               <CardDescription>
@@ -155,10 +158,11 @@ export default function PublicVerify() {
               </div>
             </CardContent>
           </Card>
+          </MotionReveal>
 
           {/* Results */}
           {result && (
-            <Card className={`shadow-lg transition-all duration-300 ${
+            <Card className={`shadow-lg transition-all duration-300 animate-fade-in-up ${
               result.found && result.certificate 
                 ? getStatusConfig(result.certificate.status).bgColor + " " + getStatusConfig(result.certificate.status).borderColor
                 : "bg-muted/50"

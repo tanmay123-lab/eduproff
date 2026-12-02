@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Layout } from "@/components/layout/Layout";
 import { Upload, FileCheck, AlertCircle, Loader2, Shield } from "lucide-react";
+import { MotionReveal, AmbientBackground } from "@/components/ui/motion";
 import { useCertificates } from "@/hooks/useCertificates";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -185,9 +186,10 @@ const Verify = () => {
 
   return (
     <Layout>
-      <section className="py-16">
-        <div className="container mx-auto px-6">
-          <div className="max-w-lg mx-auto text-center mb-10">
+      <section className="relative py-16 overflow-hidden">
+        <AmbientBackground />
+        <div className="container relative z-10 mx-auto px-6">
+          <MotionReveal variant="up" className="max-w-lg mx-auto text-center mb-10">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/8 text-primary text-sm font-medium mb-4">
               <Shield className="w-3.5 h-3.5" />
               Certificate Verification
@@ -198,13 +200,13 @@ const Verify = () => {
             <p className="text-muted-foreground">
               Upload your certificate PDF and enter the Certificate ID for instant verification.
             </p>
-          </div>
+          </MotionReveal>
         </div>
       </section>
 
       <section className="pb-24">
         <div className="container mx-auto px-6">
-          <div className="max-w-lg mx-auto">
+          <MotionReveal variant="up" delay={100} className="max-w-lg mx-auto">
             {/* Upload Area */}
             <div
               className={`relative border-2 border-dashed rounded-3xl p-10 text-center transition-all ${
@@ -314,7 +316,7 @@ const Verify = () => {
                 Database Verified
               </span>
             </div>
-          </div>
+          </MotionReveal>
         </div>
       </section>
     </Layout>
