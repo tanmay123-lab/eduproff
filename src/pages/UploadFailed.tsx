@@ -20,6 +20,7 @@ interface LocationState {
   trustScore?: number;
   checks?: VerificationCheck[];
   explanation?: string;
+  statusLabel?: string;
 }
 
 const UploadFailed = () => {
@@ -31,6 +32,7 @@ const UploadFailed = () => {
     { name: "Certificate ID Lookup", passed: false, score: 0, details: "Certificate not found in institutional database" },
   ];
   const explanation = state?.explanation ?? "Certificate Not Found. Please check the ID and try again.";
+  const statusLabel = state?.statusLabel ?? "NOT FOUND";
 
   const failedChecks = checks.filter(c => !c.passed);
 
@@ -73,7 +75,7 @@ const UploadFailed = () => {
               />
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-destructive/10 text-destructive">
                 <Shield className="w-3 h-3" />
-                NOT FOUND
+                {statusLabel}
               </div>
               <p className="text-sm text-muted-foreground mt-3">{explanation}</p>
             </MotionReveal>

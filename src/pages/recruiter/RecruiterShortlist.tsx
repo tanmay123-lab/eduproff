@@ -15,6 +15,7 @@ import {
   StudentCandidate,
 } from "@/services/recruiterTalentService";
 import { toast } from "sonner";
+import { MotionReveal } from "@/components/ui/motion";
 import {
   BookmarkCheck,
   BookmarkX,
@@ -53,7 +54,7 @@ const RecruiterShortlist = () => {
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
-      <div>
+      <MotionReveal variant="up">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold uppercase tracking-wider mb-2">
           <BookmarkCheck className="w-3.5 h-3.5" />
           Hiring Pipeline
@@ -64,11 +65,11 @@ const RecruiterShortlist = () => {
         <p className="text-muted-foreground text-sm mt-1">
           Students you have saved for interviewing and hiring consideration.
         </p>
-      </div>
+      </MotionReveal>
 
       {shortlistedCandidates.length === 0 ? (
-        <div className="bg-card rounded-3xl p-12 text-center border border-border/50 shadow-soft space-y-4">
-          <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
+        <MotionReveal variant="scale" delay={80} className="bg-card rounded-3xl p-12 text-center border border-border/50 shadow-soft space-y-4">
+          <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto animate-float-slow">
             <BookmarkCheck className="w-8 h-8" />
           </div>
           <h3 className="font-display text-lg font-semibold text-foreground">
@@ -77,19 +78,20 @@ const RecruiterShortlist = () => {
           <p className="text-sm text-muted-foreground max-w-md mx-auto">
             Browse through the verified student directory and click the bookmark icon on any candidate to save them here.
           </p>
-          <Button variant="hero" className="rounded-full" asChild>
+          <Button variant="hero" className="rounded-full btn-shimmer" asChild>
             <Link to="/recruiter">
               <Users className="w-4 h-4 mr-2" />
               Explore Student Directory
             </Link>
           </Button>
-        </div>
+        </MotionReveal>
       ) : (
         <div className="grid md:grid-cols-2 gap-6">
-          {shortlistedCandidates.map((candidate) => (
+          {shortlistedCandidates.map((candidate, index) => (
             <div
               key={candidate.id}
-              className="bg-card rounded-3xl p-6 shadow-soft border border-border/50 flex flex-col justify-between hover:shadow-xl transition-all duration-300"
+              style={{ animationDelay: `${Math.min(index * 70, 350)}ms` }}
+              className="animate-fade-in-up bg-card rounded-3xl p-6 shadow-soft border border-border/50 flex flex-col justify-between hover:shadow-xl hover:-translate-y-1 transition-all duration-300"
             >
               <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3">

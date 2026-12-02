@@ -16,6 +16,7 @@ import {
   StudentCandidate,
 } from "@/services/recruiterTalentService";
 import { toast } from "sonner";
+import { MotionReveal } from "@/components/ui/motion";
 import {
   Search,
   Building2,
@@ -79,7 +80,7 @@ const RecruiterStudents = () => {
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
       {/* Header */}
-      <div>
+      <MotionReveal variant="up">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold uppercase tracking-wider mb-2">
           <GraduationCap className="w-3.5 h-3.5" />
           Student Candidate Directory
@@ -90,10 +91,10 @@ const RecruiterStudents = () => {
         <p className="text-muted-foreground text-sm mt-1">
           Browse students who have verified or are currently validating credentials in the EduProof portal.
         </p>
-      </div>
+      </MotionReveal>
 
       {/* Search & Filter Toolbar */}
-      <div className="bg-card rounded-3xl p-6 shadow-soft border border-border/50 flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between">
+      <MotionReveal variant="up" delay={80} className="bg-card rounded-3xl p-6 shadow-soft border border-border/50 flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
@@ -138,18 +139,19 @@ const RecruiterStudents = () => {
             In Verification ({candidates.filter((c) => c.verificationStatus === "verifying").length})
           </button>
         </div>
-      </div>
+      </MotionReveal>
 
       {/* Grid of Student Cards */}
       <div className="grid md:grid-cols-2 gap-6">
-        {filtered.map((candidate) => {
+        {filtered.map((candidate, index) => {
           const isShortlisted = shortlistedIds.includes(candidate.id);
           const isVerified = candidate.verificationStatus === "verified";
 
           return (
             <div
               key={candidate.id}
-              className="bg-card rounded-3xl p-6 shadow-soft border border-border/50 flex flex-col justify-between hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group"
+              style={{ animationDelay: `${Math.min(index * 70, 350)}ms` }}
+              className="animate-fade-in-up bg-card rounded-3xl p-6 shadow-soft border border-border/50 flex flex-col justify-between hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group"
             >
               <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3">

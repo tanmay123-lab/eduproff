@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { readLocalIssuedCertificates } from "@/services/certificateVerificationService";
 import { Search, FileText, Calendar, User, Hash, Loader2 } from "lucide-react";
 import { MotionReveal } from "@/components/ui/motion";
 import {
@@ -16,22 +18,37 @@ interface IssuedCert {
 }
 
 const IssuedCertificates = () => {
+  const { user } = useAuth();
   const [certs, setCerts] = useState<IssuedCert[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
 
   useEffect(() => {
     const fetchCerts = async () => {
-      const { data, error } = await supabase
-        .from('issued_certificates')
-        .select('*')
-        .order('issued_at', { ascending: false });
+      const localCerts = readLocalIssuedCertificates();
+      if (user?.id.startsWith("usr_")) {
+        setCerts(localCerts);
+        setLoading(false);
+        return;
+      }
 
-      if (!error && data) setCerts(data as IssuedCert[]);
-      setLoading(false);
+      try {
+        const { data, error } = await supabase
+          .from('issued_certificates')
+          .select('*')
+          .order('issued_at', { ascending: false });
+
+        const remoteCerts = !error && data ? (data as IssuedCert[]) : [];
+        const seen = new Set(remoteCerts.map(c => c.certificate_id));
+        setCerts([...remoteCerts, ...localCerts.filter(c => !seen.has(c.certificate_id))]);
+      } catch {
+        setCerts(localCerts);
+      } finally {
+        setLoading(false);
+      }
     };
     fetchCerts();
-  }, []);
+  }, [user]);
 
   const filtered = certs.filter(c => {
     const q = search.toLowerCase();

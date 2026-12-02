@@ -18,6 +18,7 @@ import {
   StudentCandidate,
 } from "@/services/recruiterTalentService";
 import { toast } from "sonner";
+import { MotionReveal, AnimatedCounter } from "@/components/ui/motion";
 import {
   Users,
   CheckCircle2,
@@ -104,87 +105,105 @@ const RecruiterOverview = () => {
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent rounded-3xl p-6 md:p-10 border border-primary/20">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/15 text-primary text-xs font-semibold uppercase tracking-wider mb-3">
-              <Users className="w-3.5 h-3.5" />
-              Verified Student Talent Pool
+      <MotionReveal variant="up">
+        <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent rounded-3xl p-6 md:p-10 border border-primary/20">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div>
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/15 text-primary text-xs font-semibold uppercase tracking-wider mb-3">
+                <Users className="w-3.5 h-3.5" />
+                Verified Student Talent Pool
+              </div>
+              <h1 className="font-display text-3xl md:text-4xl font-bold text-foreground mb-2">
+                Welcome, {userName}! 👋
+              </h1>
+              <p className="text-muted-foreground text-sm md:text-base max-w-2xl leading-relaxed">
+                Explore authentic profiles of students who have verified or are currently verifying their academic credentials on EduProof.
+              </p>
             </div>
-            <h1 className="font-display text-3xl md:text-4xl font-bold text-foreground mb-2">
-              Welcome, {userName}! 👋
-            </h1>
-            <p className="text-muted-foreground text-sm md:text-base max-w-2xl leading-relaxed">
-              Explore authentic profiles of students who have verified or are currently verifying their academic credentials on EduProof.
-            </p>
-          </div>
 
-          <div className="flex items-center gap-3">
-            <Button
-              variant="hero"
-              className="rounded-full shadow-lg"
-              onClick={() => setActiveFilter("verified")}
-            >
-              <ShieldCheck className="w-4 h-4 mr-2" />
-              Verified Candidates ({verifiedCount})
-            </Button>
+            <div className="flex items-center gap-3">
+              <Button
+                variant="hero"
+                className="rounded-full shadow-lg btn-shimmer"
+                onClick={() => setActiveFilter("verified")}
+              >
+                <ShieldCheck className="w-4 h-4 mr-2" />
+                Verified Candidates ({verifiedCount})
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
+      </MotionReveal>
 
       {/* Metrics Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-        <div className="bg-card rounded-3xl p-6 shadow-soft border border-border/50 hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Total Students
-            </span>
-            <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-              <Users className="w-5 h-5" />
+        <MotionReveal variant="up" delay={0}>
+          <div className="h-full bg-card rounded-3xl p-6 shadow-soft border border-border/50 hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Total Students
+              </span>
+              <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+                <Users className="w-5 h-5" />
+              </div>
             </div>
+            <div className="text-3xl font-bold text-foreground">
+              <AnimatedCounter value={totalCandidates} duration={800} />
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">Registered & verified on portal</p>
           </div>
-          <div className="text-3xl font-bold text-foreground">{totalCandidates}</div>
-          <p className="text-xs text-muted-foreground mt-1">Registered & verified on portal</p>
-        </div>
+        </MotionReveal>
 
-        <div className="bg-card rounded-3xl p-6 shadow-soft border border-border/50 hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Verified Credentials
-            </span>
-            <div className="w-10 h-10 rounded-2xl bg-success/10 text-success flex items-center justify-center">
-              <CheckCircle2 className="w-5 h-5" />
+        <MotionReveal variant="up" delay={80}>
+          <div className="h-full bg-card rounded-3xl p-6 shadow-soft border border-border/50 hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Verified Credentials
+              </span>
+              <div className="w-10 h-10 rounded-2xl bg-success/10 text-success flex items-center justify-center">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
             </div>
+            <div className="text-3xl font-bold text-foreground">
+              <AnimatedCounter value={verifiedCount} duration={800} />
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">100% Institution Authenticated</p>
           </div>
-          <div className="text-3xl font-bold text-foreground">{verifiedCount}</div>
-          <p className="text-xs text-muted-foreground mt-1">100% Institution Authenticated</p>
-        </div>
+        </MotionReveal>
 
-        <div className="bg-card rounded-3xl p-6 shadow-soft border border-border/50 hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Verifying in Portal
-            </span>
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
-              <Clock className="w-5 h-5" />
+        <MotionReveal variant="up" delay={160}>
+          <div className="h-full bg-card rounded-3xl p-6 shadow-soft border border-border/50 hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Verifying in Portal
+              </span>
+              <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+                <Clock className="w-5 h-5" />
+              </div>
             </div>
+            <div className="text-3xl font-bold text-foreground">
+              <AnimatedCounter value={verifyingCount} duration={800} />
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">In active verification pipeline</p>
           </div>
-          <div className="text-3xl font-bold text-foreground">{verifyingCount}</div>
-          <p className="text-xs text-muted-foreground mt-1">In active verification pipeline</p>
-        </div>
+        </MotionReveal>
 
-        <div className="bg-card rounded-3xl p-6 shadow-soft border border-border/50 hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Average Trust Index
-            </span>
-            <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-              <TrendingUp className="w-5 h-5" />
+        <MotionReveal variant="up" delay={240}>
+          <div className="h-full bg-card rounded-3xl p-6 shadow-soft border border-border/50 hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Average Trust Index
+              </span>
+              <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+                <TrendingUp className="w-5 h-5" />
+              </div>
             </div>
+            <div className="text-3xl font-bold text-foreground">
+              <AnimatedCounter value={avgTrustScore} suffix="%" duration={900} />
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">Cryptographic & AI score</p>
           </div>
-          <div className="text-3xl font-bold text-foreground">{avgTrustScore}%</div>
-          <p className="text-xs text-muted-foreground mt-1">Cryptographic & AI score</p>
-        </div>
+        </MotionReveal>
       </div>
 
       {/* Search & Filter Toolbar */}
@@ -291,14 +310,15 @@ const RecruiterOverview = () => {
           </div>
         ) : (
           <div className="grid md:grid-cols-2 gap-6">
-            {filteredCandidates.map((candidate) => {
+            {filteredCandidates.map((candidate, index) => {
               const isShortlisted = shortlistedIds.includes(candidate.id);
               const isVerified = candidate.verificationStatus === "verified";
 
               return (
                 <div
                   key={candidate.id}
-                  className="bg-card rounded-3xl p-6 sm:p-7 shadow-soft border border-border/50 flex flex-col justify-between hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group"
+                  style={{ animationDelay: `${Math.min(index * 70, 350)}ms` }}
+                  className="animate-fade-in-up bg-card rounded-3xl p-6 sm:p-7 shadow-soft border border-border/50 flex flex-col justify-between hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group"
                 >
                   <div className="space-y-4">
                     {/* Header: Avatar, Name, Shortlist Toggle */}

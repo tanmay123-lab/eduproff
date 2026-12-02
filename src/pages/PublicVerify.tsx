@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Search, CheckCircle, XCircle, Clock, Shield, Award, Building, Calendar } from "lucide-react";
 import { MotionReveal, AmbientBackground } from "@/components/ui/motion";
 import { supabase } from "@/integrations/supabase/client";
+import { findLocalIssuedCertificate } from "@/services/certificateVerificationService";
 import { useToast } from "@/hooks/use-toast";
 
 interface VerificationResult {
@@ -51,11 +52,43 @@ export default function PublicVerify() {
       });
 
       if (!error && data) {
+        if (!data.found) {
+          const localMatch = findLocalIssuedCertificate(id.trim());
+          if (localMatch) {
+            setResult({
+              found: true,
+              certificate: {
+                id: localMatch.certificate_id,
+                title: localMatch.course_name,
+                issuer: "Issuing institution",
+                status: "verified",
+                issueDate: localMatch.issue_date,
+                verifiedAt: localMatch.issued_at,
+              },
+            });
+            return;
+          }
+        }
         setResult(data);
         return;
       }
       throw error || new Error("Edge function unavailable");
     } catch {
+      const localMatch = findLocalIssuedCertificate(id.trim());
+      if (localMatch) {
+        setResult({
+          found: true,
+          certificate: {
+            id: localMatch.certificate_id,
+            title: localMatch.course_name,
+            issuer: "Issuing institution",
+            status: "verified",
+            issueDate: localMatch.issue_date,
+            verifiedAt: localMatch.issued_at,
+          },
+        });
+        return;
+      }
       toast({
         title: "Verification unavailable",
         description: "Please check your connection and try again shortly.",

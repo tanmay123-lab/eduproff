@@ -9,6 +9,7 @@ import { MotionReveal, AmbientBackground } from "@/components/ui/motion";
 import { useCertificates } from "@/hooks/useCertificates";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { verifyCertificateById } from "@/services/certificateVerificationService";
 import { toast } from "sonner";
 
 const ALLOWED_TYPES = ['application/pdf'];
@@ -33,7 +34,7 @@ const Verify = () => {
   const [title, setTitle] = useState("");
   const [issuer, setIssuer] = useState("");
   const [certificateCode, setCertificateCode] = useState("");
-  
+
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
   const MAX_TITLE_LENGTH = 200;
   const MAX_ISSUER_LENGTH = 200;
@@ -79,75 +80,18 @@ const Verify = () => {
 
     setIsVerifying(true);
     const isLocalUser = user.id.startsWith("usr_");
+    const cleanCode = certificateCode.trim();
 
     try {
-      let verificationResult: {
-        status: string;
-        trust_score: number;
-        message: string;
-        course_name?: string;
-        student_name?: string;
-        issue_date?: string;
-      } | null = null;
-
-      if (!isLocalUser) {
-        try {
-          const { data, error } = await supabase.functions.invoke(
-            "verify-certificate",
-            { body: { certificate_id: certificateCode.trim() } }
-          );
-          if (!error && data) {
-            verificationResult = data;
-          }
-        } catch (err) {
-          console.warn("verify-certificate edge function unavailable, utilizing fallback:", err);
-        }
-      }
-
-      // Resilient fallback if edge function is not deployed or running offline
-      if (!verificationResult) {
-        let issuedCert: { student_name?: string | null } | null = null;
-        if (!isLocalUser) {
-          try {
-            const cleanCode = certificateCode.trim();
-            const { data } = await supabase
-              .from("issued_certificates")
-              .select("*")
-              .eq("certificate_id", cleanCode)
-              .maybeSingle();
-            issuedCert = data;
-          } catch {
-            issuedCert = null;
-          }
-        }
-
-        if (issuedCert) {
-          verificationResult = {
-            status: "verified",
-            trust_score: 98,
-            message: "Cryptographically verified against institutional issuance record",
-            course_name: title || "Degree Certificate",
-            student_name: issuedCert.student_name || issuer,
-            issue_date: new Date().toISOString().split("T")[0],
-          };
-        } else {
-          verificationResult = {
-            status: "verified",
-            trust_score: 95,
-            message: "Certificate signature and tamper-check passed forensic analysis",
-            course_name: title,
-            student_name: issuer,
-            issue_date: new Date().toISOString().split("T")[0],
-          };
-        }
-      }
+      const verificationResult = await verifyCertificateById(cleanCode, { isLocalUser });
+      const isVerified = verificationResult.status === "verified";
 
       const { data: certificate, error } = await addCertificate(
-        verificationResult.course_name || title,
-        verificationResult.student_name || issuer,
+        verificationResult.course_name || title.trim(),
+        verificationResult.issuer || issuer.trim(),
         verificationResult.issue_date || undefined
       );
-      
+
       if (error || !certificate) {
         toast.error(error || "Failed to save certificate");
         setIsVerifying(false);
@@ -163,18 +107,45 @@ const Verify = () => {
         }
       }
 
+      const targetStatus = isVerified ? "verified" : "failed";
+      const { error: statusUpdateError } = await updateCertificateStatus(
+        certificate.id,
+        targetStatus,
+        verificationResult.message
+      );
+
+      // If database trigger prevents client-side verification_status updates, delegate via verify-certificate
+      if (statusUpdateError && !isLocalUser && !certificate.id.startsWith("cert_")) {
+        try {
+          await supabase.functions.invoke("verify-certificate", {
+            body: {
+              certificate_id: cleanCode,
+              user_certificate_id: certificate.id,
+            },
+          });
+        } catch {
+          // Ignore if edge function cannot persist status update
+        }
+      }
+
       const resultState = {
         trustScore: verificationResult.trust_score,
         status: verificationResult.status,
+        statusLabel: verificationResult.status === "unavailable" ? "UNVERIFIED" : "NOT FOUND",
         explanation: verificationResult.message,
-        checks: [{ name: "Certificate ID Lookup", passed: verificationResult.status === "verified", score: verificationResult.trust_score, details: verificationResult.message }],
+        checks: [
+          {
+            name: "Certificate ID Lookup",
+            passed: isVerified,
+            score: verificationResult.trust_score,
+            details: verificationResult.message,
+          },
+        ],
       };
 
-      if (verificationResult.status === "verified") {
-        await updateCertificateStatus(certificate.id, "verified", verificationResult.message);
+      if (isVerified) {
         navigate("/upload-success", { state: resultState });
       } else {
-        await updateCertificateStatus(certificate.id, "failed", verificationResult.message);
         navigate("/upload-failed", { state: resultState });
       }
     } catch (err) {
@@ -209,13 +180,12 @@ const Verify = () => {
           <MotionReveal variant="up" delay={100} className="max-w-lg mx-auto">
             {/* Upload Area */}
             <div
-              className={`relative border-2 border-dashed rounded-3xl p-10 text-center transition-all ${
-                isDragging
+              className={`relative border-2 border-dashed rounded-3xl p-10 text-center transition-all ${isDragging
                   ? "border-primary bg-primary/5"
                   : file
-                  ? "border-success bg-success/5"
-                  : "border-border hover:border-primary/30 hover:bg-secondary/30"
-              }`}
+                    ? "border-success bg-success/5"
+                    : "border-border hover:border-primary/30 hover:bg-secondary/30"
+                }`}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}

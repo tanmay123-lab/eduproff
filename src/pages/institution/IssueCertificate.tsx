@@ -5,6 +5,10 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  isNetworkOrUnavailableError,
+  saveLocalIssuedCertificate,
+} from "@/services/certificateVerificationService";
 import { FilePlus, CheckCircle, Copy, Loader2 } from "lucide-react";
 import { MotionReveal } from "@/components/ui/motion";
 
@@ -30,13 +34,48 @@ const IssueCertificate = () => {
     }
 
     setIsSubmitting(true);
+    const trimmedId = certificateId.trim();
+    const trimmedStudent = studentName.trim();
+    const trimmedCourse = courseName.trim();
+
+    const persistLocally = () => {
+      const saved = saveLocalIssuedCertificate({
+        certificate_id: trimmedId,
+        student_name: trimmedStudent,
+        course_name: trimmedCourse,
+        issue_date: issueDate,
+        institution_id: user.id,
+      });
+
+      if (saved.duplicate) {
+        toast({ title: "Certificate ID already exists", description: "Please use a unique Certificate ID.", variant: "destructive" });
+        return;
+      }
+      if (!saved.ok) {
+        toast({ title: "Failed to issue certificate", variant: "destructive" });
+        return;
+      }
+
+      setIssuedCode(trimmedId);
+      toast({ title: "Certificate Issued!", description: `ID: ${trimmedId}` });
+      setCertificateId("");
+      setStudentName("");
+      setCourseName("");
+      setIssueDate("");
+    };
+
     try {
+      if (user.id.startsWith("usr_")) {
+        persistLocally();
+        return;
+      }
+
       const { error } = await supabase
         .from('issued_certificates')
         .insert({
-          certificate_id: certificateId.trim(),
-          student_name: studentName.trim(),
-          course_name: courseName.trim(),
+          certificate_id: trimmedId,
+          student_name: trimmedStudent,
+          course_name: trimmedCourse,
           issue_date: issueDate,
           institution_id: user.id,
         });
@@ -44,20 +83,26 @@ const IssueCertificate = () => {
       if (error) {
         if (error.code === '23505') {
           toast({ title: "Certificate ID already exists", description: "Please use a unique Certificate ID.", variant: "destructive" });
+        } else if (isNetworkOrUnavailableError(error)) {
+          persistLocally();
         } else {
           toast({ title: "Failed to issue certificate", description: error.message, variant: "destructive" });
         }
         return;
       }
 
-      setIssuedCode(certificateId.trim());
-      toast({ title: "Certificate Issued!", description: `ID: ${certificateId.trim()}` });
+      setIssuedCode(trimmedId);
+      toast({ title: "Certificate Issued!", description: `ID: ${trimmedId}` });
       setCertificateId("");
       setStudentName("");
       setCourseName("");
       setIssueDate("");
     } catch (err) {
-      toast({ title: "An error occurred", variant: "destructive" });
+      if (isNetworkOrUnavailableError(err)) {
+        persistLocally();
+      } else {
+        toast({ title: "An error occurred", variant: "destructive" });
+      }
     } finally {
       setIsSubmitting(false);
     }

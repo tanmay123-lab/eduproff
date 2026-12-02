@@ -23,7 +23,7 @@ serve(async (req) => {
       );
     }
 
-    const { certificate_id, recruiter_id } = body;
+    const { certificate_id, recruiter_id, user_certificate_id } = body;
 
     if (!certificate_id?.trim()) {
       return new Response(
@@ -69,6 +69,29 @@ serve(async (req) => {
         trust_score: 0,
         message: "Certificate Not Found",
       };
+    }
+
+    // Update caller's certificates row via service role if user_certificate_id and user JWT are provided
+    if (user_certificate_id?.trim()) {
+      const authHeader = req.headers.get("Authorization");
+      const token = authHeader?.replace(/^Bearer\s+/i, "").trim();
+      if (token) {
+        try {
+          const { data: { user } } = await serviceClient.auth.getUser(token);
+          if (user) {
+            await serviceClient
+              .from("certificates")
+              .update({
+                verification_status: result.status === "verified" ? "verified" : "failed",
+                verification_message: result.message,
+              })
+              .eq("id", user_certificate_id.trim())
+              .eq("user_id", user.id);
+          }
+        } catch (updateErr) {
+          console.error("Failed to update user certificate status:", updateErr);
+        }
+      }
     }
 
     // Log the verification attempt if recruiter_id is provided

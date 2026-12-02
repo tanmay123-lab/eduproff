@@ -3,8 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { verifyCertificateById } from "@/services/certificateVerificationService";
 import { toast } from "sonner";
 import {
   Search,
@@ -42,20 +42,24 @@ const RecruiterVerify = () => {
     setResult(null);
 
     try {
-      const { data, error } = await supabase.functions.invoke("verify-certificate", {
-        body: {
-          certificate_id: certificateId.trim(),
-          recruiter_id: user?.id,
-        },
+      const res = await verifyCertificateById(certificateId.trim(), {
+        isLocalUser: user?.id?.startsWith("usr_"),
+        recruiterId: user?.id,
       });
 
-      if (error) {
-        console.error("Verification error:", error);
+      if (res.status === "unavailable") {
         toast.error("Verification service unavailable");
         return;
       }
 
-      setResult(data);
+      setResult({
+        status: res.status,
+        trust_score: res.trust_score,
+        message: res.message,
+        student_name: res.student_name,
+        course_name: res.course_name,
+        issue_date: res.issue_date,
+      });
     } catch (err) {
       console.error("Verification error:", err);
       toast.error("Verification service unavailable");
