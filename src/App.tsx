@@ -1,48 +1,58 @@
+import { Suspense, lazy } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
+import { ScrollProgressBar } from "@/components/ui/motion";
 
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Index from "./pages/Index";
-import Auth from "./pages/Auth";
-import Student from "./pages/Student";
-import Verify from "./pages/Verify";
-import GenerateCV from "./pages/GenerateCV";
-import UploadSuccess from "./pages/UploadSuccess";
-import UploadFailed from "./pages/UploadFailed";
-import Support from "./pages/Support";
-import Careers from "./pages/Careers";
-import PublicVerify from "./pages/PublicVerify";
-import HowItWorks from "./pages/HowItWorks";
-import Demo from "./pages/Demo";
-import About from "./pages/About";
-import Privacy from "./pages/Privacy";
-import Terms from "./pages/Terms";
-import NotFound from "./pages/NotFound";
-import InstitutionDashboard from "./pages/institution/InstitutionDashboard";
-import InstitutionOverview from "./pages/institution/InstitutionOverview";
-import IssueCertificate from "./pages/institution/IssueCertificate";
-import IssuedCertificates from "./pages/institution/IssuedCertificates";
-import VerificationLogs from "./pages/institution/VerificationLogs";
-import InstitutionAnalytics from "./pages/institution/InstitutionAnalytics";
-import RecruiterDashboard from "./pages/recruiter/RecruiterDashboard";
-import RecruiterOverview from "./pages/recruiter/RecruiterOverview";
-import RecruiterStudents from "./pages/recruiter/RecruiterStudents";
-import RecruiterShortlist from "./pages/recruiter/RecruiterShortlist";
+
+const Auth = lazy(() => import("./pages/Auth"));
+const Student = lazy(() => import("./pages/Student"));
+const Verify = lazy(() => import("./pages/Verify"));
+const GenerateCV = lazy(() => import("./pages/GenerateCV"));
+const UploadSuccess = lazy(() => import("./pages/UploadSuccess"));
+const UploadFailed = lazy(() => import("./pages/UploadFailed"));
+const Support = lazy(() => import("./pages/Support"));
+const Careers = lazy(() => import("./pages/Careers"));
+const PublicVerify = lazy(() => import("./pages/PublicVerify"));
+const HowItWorks = lazy(() => import("./pages/HowItWorks"));
+const Demo = lazy(() => import("./pages/Demo"));
+const About = lazy(() => import("./pages/About"));
+const Privacy = lazy(() => import("./pages/Privacy"));
+const Terms = lazy(() => import("./pages/Terms"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const InstitutionDashboard = lazy(() => import("./pages/institution/InstitutionDashboard"));
+const InstitutionOverview = lazy(() => import("./pages/institution/InstitutionOverview"));
+const IssueCertificate = lazy(() => import("./pages/institution/IssueCertificate"));
+const IssuedCertificates = lazy(() => import("./pages/institution/IssuedCertificates"));
+const VerificationLogs = lazy(() => import("./pages/institution/VerificationLogs"));
+const InstitutionAnalytics = lazy(() => import("./pages/institution/InstitutionAnalytics"));
+const RecruiterDashboard = lazy(() => import("./pages/recruiter/RecruiterDashboard"));
+const RecruiterOverview = lazy(() => import("./pages/recruiter/RecruiterOverview"));
+const RecruiterStudents = lazy(() => import("./pages/recruiter/RecruiterStudents"));
+const RecruiterShortlist = lazy(() => import("./pages/recruiter/RecruiterShortlist"));
 
 const queryClient = new QueryClient();
 
+const RouteFallback = () => (
+  <div className="min-h-screen flex items-center justify-center bg-background">
+    <div className="w-6 h-6 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+  </div>
+);
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
+    <TooltipProvider delayDuration={150} skipDelayDuration={100}>
       <Toaster />
       <Sonner />
+      <ScrollProgressBar />
       <BrowserRouter>
         <AuthProvider>
-
+          <Suspense fallback={<RouteFallback />}>
             <Routes>
               <Route path="/" element={<Index />} />
               <Route path="/auth" element={<Auth />} />
@@ -127,6 +137,7 @@ const App = () => (
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
               <Route path="*" element={<NotFound />} />
             </Routes>
+          </Suspense>
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>

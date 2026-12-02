@@ -16,24 +16,45 @@ const Student = () => {
   const { user } = useAuth();
   const { certificates, loading, deleteCertificate } = useCertificates();
   const [myCertificateId, setMyCertificateId] = useState("");
+  const [isResending, setIsResending] = useState(false);
   const userName = user?.email?.split("@")[0] || "Achiever";
-  const isEmailVerified = !!user?.email_confirmed_at;
+  const isOfflineDemoUser = Boolean(user?.id?.startsWith("usr_"));
+  const isEmailVerified = Boolean(
+    user?.email_confirmed_at || isOfflineDemoUser || user?.app_metadata?.provider === "google"
+  );
 
   const handleResendVerification = async () => {
     if (!user?.email) return;
-    
-    const { error } = await supabase.auth.resend({
-      type: "signup",
-      email: user.email,
-      options: {
-        emailRedirectTo: `${window.location.origin}/`,
-      },
-    });
-    
-    if (error) {
-      toast.error("Failed to send verification email");
-    } else {
-      toast.success("Verification email sent! Check your inbox.");
+
+    if (isOfflineDemoUser) {
+      toast.info("Offline demo session does not require email verification.");
+      return;
+    }
+
+    setIsResending(true);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: user.email,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth`,
+        },
+      });
+
+      if (error) {
+        const msg = error.message?.toLowerCase() || "";
+        if (msg.includes("fetch") || msg.includes("network")) {
+          toast.error("Unable to reach Supabase backend to send the verification email.");
+        } else {
+          toast.error(error.message || "Failed to send verification email");
+        }
+      } else {
+        toast.success("Verification email sent! Check your inbox.");
+      }
+    } catch {
+      toast.error("Unable to reach Supabase backend to send the verification email.");
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -71,10 +92,15 @@ const Student = () => {
                 variant="outline" 
                 size="sm" 
                 onClick={handleResendVerification}
+                disabled={isResending}
                 className="flex-shrink-0"
               >
-                <Mail className="w-4 h-4 mr-1" />
-                Resend Email
+                {isResending ? (
+                  <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                ) : (
+                  <Mail className="w-4 h-4 mr-1" />
+                )}
+                {isResending ? "Sending..." : "Resend Email"}
               </Button>
             </div>
           </div>

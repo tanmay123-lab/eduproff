@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { GraduationCap, Users, Mail, Lock, User, Sparkles, ArrowRight, ArrowLeft, Building2, Check } from "lucide-react";
+import { MotionReveal, AmbientBackground } from "@/components/ui/motion";
 import { z } from "zod";
 
 const authSchema = z.object({
@@ -26,10 +27,26 @@ const Auth = () => {
   const [fullName, setFullName] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
   
-  const { user, role, loading, recovering, signUp, signIn, signOut } = useAuth();
+  const { user, role, loading, recovering, signUp, signIn, signInWithGoogle, signOut } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
+
+  // Surface OAuth callback errors returned in URL query/hash
+  useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const oauthError = searchParams.get("error_description") || hashParams.get("error_description") || searchParams.get("error") || hashParams.get("error");
+    if (oauthError) {
+      toast({
+        title: "Google sign-in failed",
+        description: oauthError,
+        variant: "destructive",
+      });
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }, [toast]);
 
   // Redirect if already logged in
   useEffect(() => {
@@ -186,18 +203,27 @@ const Auth = () => {
   };
 
   const handleGoogleSignIn = async () => {
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/`,
-      },
-    });
-    if (error) {
-      toast({
-        title: "Google sign-in failed",
-        description: "Please try again.",
-        variant: "destructive",
-      });
+    setIsGoogleSubmitting(true);
+    try {
+      const roleChoice = mode === "signup" && selectedRole ? selectedRole : undefined;
+      const { error, offlineFallback } = await signInWithGoogle(roleChoice);
+      if (error) {
+        toast({
+          title: "Google sign-in failed",
+          description: error.message || "Please try again.",
+          variant: "destructive",
+        });
+      } else if (offlineFallback) {
+        const targetRole = roleChoice || "candidate";
+        toast({
+          title: "Signed in with Demo Google Account",
+          description: "Supabase backend is currently unreachable, so you are using an offline demo session.",
+        });
+        const target = targetRole === "recruiter" ? "/recruiter" : targetRole === "institution" ? "/institution" : "/student";
+        navigate(target, { replace: true });
+      }
+    } finally {
+      setIsGoogleSubmitting(false);
     }
   };
 
@@ -328,13 +354,14 @@ const Auth = () => {
 
   return (
     <Layout>
-      <section className="min-h-[80vh] flex items-center py-16">
-        <div className="container mx-auto px-4">
+      <section className="relative min-h-[80vh] flex items-center py-16 overflow-hidden">
+        <AmbientBackground showGrid />
+        <div className="container relative z-10 mx-auto px-4">
           <div className="max-w-md mx-auto">
             {/* Header */}
-            <div className="text-center mb-8">
+            <MotionReveal variant="down" delay={0} className="text-center mb-8">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-sm font-medium mb-4">
-                <Sparkles className="w-4 h-4" />
+                <Sparkles className="w-4 h-4 animate-pulse-soft" />
                 {headerContent.badge}
               </div>
               
@@ -344,10 +371,11 @@ const Auth = () => {
               <p className="text-muted-foreground">
                 {headerContent.description}
               </p>
-            </div>
+            </MotionReveal>
 
             {/* Form Card */}
-            <div className="bg-card rounded-3xl p-8 shadow-medium border border-border/50">
+            <MotionReveal variant="scale" delay={100}>
+              <div className="bg-card/95 backdrop-blur-sm rounded-3xl p-8 shadow-medium border border-border/50">
               {mode === "forgot-password" ? (
                 <form onSubmit={handleSubmit} className="space-y-5">
                   {/* Back button */}
@@ -512,6 +540,7 @@ const Auth = () => {
                     className="w-full" 
                     type="button"
                     onClick={handleGoogleSignIn}
+                    disabled={isSubmitting || isGoogleSubmitting}
                   >
                     <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
                       <path
@@ -531,7 +560,7 @@ const Auth = () => {
                         d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
                       />
                     </svg>
-                    Continue with Google
+                    {isGoogleSubmitting ? "Connecting to Google..." : "Continue with Google"}
                   </Button>
 
                   {/* Toggle Mode */}

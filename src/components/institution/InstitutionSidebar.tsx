@@ -35,7 +35,7 @@ export function InstitutionSidebar() {
                     <NavLink
                       to={item.url}
                       end={item.url === "/institution"}
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+                      className="flex items-center gap-3 px-3 py-3 sm:py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-secondary hover:translate-x-1 transition-all duration-200 touch-manipulation active:scale-[0.98]"
                       activeClassName="bg-primary/8 text-primary"
                     >
                       <item.icon className="w-4 h-4" />

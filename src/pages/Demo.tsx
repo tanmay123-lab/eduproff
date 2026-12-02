@@ -4,6 +4,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Link } from "react-router-dom";
+import {
+  MotionReveal,
+  AnimatedCounter,
+  AnimatedProgress,
+  AmbientBackground,
+} from "@/components/ui/motion";
 import { 
   Shield, 
   Search, 
@@ -15,7 +21,6 @@ import {
   Gauge,
   Info
 } from "lucide-react";
-import { Progress } from "@/components/ui/progress";
 
 interface DemoResult {
   verified: boolean;
@@ -82,12 +87,12 @@ const Demo = () => {
     
     setIsVerifying(true);
     
-    // Simulate verification delay
+    // Simulate brief verification check
     setTimeout(() => {
       const demoResult = demoResults[certificateCode.toUpperCase()] || demoResults["FAKE-00000"];
       setResult(demoResult);
       setIsVerifying(false);
-    }, 1500);
+    }, 350);
   };
 
   const getStatusColor = (status: string) => {
@@ -111,20 +116,27 @@ const Demo = () => {
   return (
     <Layout>
       {/* Hero */}
-      <section className="pt-24 pb-16 bg-secondary/30">
-        <div className="container mx-auto px-4">
+      <section className="relative pt-24 pb-16 bg-secondary/30 overflow-hidden">
+        <AmbientBackground />
+        <div className="container relative z-10 mx-auto px-4">
           <div className="max-w-3xl mx-auto text-center">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-sm font-medium mb-6">
-              <Gauge className="w-4 h-4" />
-              Interactive Demo
-            </div>
-            <h1 className="font-display text-4xl md:text-5xl font-bold text-foreground mb-6">
-              Verification Dashboard Demo
-            </h1>
-            <p className="text-xl text-muted-foreground leading-relaxed">
-              Try our verification system with sample certificate codes. See how EduProof provides 
-              transparent, actionable verification results.
-            </p>
+            <MotionReveal variant="down" delay={0}>
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-sm font-medium mb-6">
+                <Gauge className="w-4 h-4" />
+                Interactive Demo
+              </div>
+            </MotionReveal>
+            <MotionReveal variant="up" delay={80}>
+              <h1 className="font-display text-4xl md:text-5xl font-bold text-foreground mb-6">
+                Verification Dashboard Demo
+              </h1>
+            </MotionReveal>
+            <MotionReveal variant="up" delay={160}>
+              <p className="text-xl text-muted-foreground leading-relaxed">
+                Try our verification system with sample certificate codes. See how EduProof provides 
+                transparent, actionable verification results.
+              </p>
+            </MotionReveal>
           </div>
         </div>
       </section>
@@ -134,7 +146,8 @@ const Demo = () => {
         <div className="container mx-auto px-4">
           <div className="max-w-2xl mx-auto">
             {/* Input Form */}
-            <div className="bg-card rounded-2xl p-8 shadow-medium border border-border/50 mb-8">
+            <MotionReveal variant="up" delay={100}>
+              <div className="bg-card rounded-2xl p-8 shadow-medium border border-border/50 mb-8">
               <h2 className="font-display text-xl font-semibold text-foreground mb-6 flex items-center gap-2">
                 <Search className="w-5 h-5 text-primary" />
                 Enter Certificate Code
@@ -190,11 +203,12 @@ const Demo = () => {
                   ))}
                 </div>
               </div>
-            </div>
+              </div>
+            </MotionReveal>
 
             {/* Result Display */}
             {result && (
-              <div className="bg-card rounded-2xl p-8 shadow-medium border border-border/50 animate-fade-in">
+              <div className="bg-card rounded-2xl p-8 shadow-medium border border-border/50 animate-fade-in-up">
                 <div className="flex items-start justify-between mb-6">
                   <div>
                     <h2 className="font-display text-xl font-semibold text-foreground mb-1">
@@ -229,11 +243,22 @@ const Demo = () => {
                     <span className="text-sm font-medium text-foreground">Trust Score</span>
                     <span className={`font-display font-bold text-2xl ${
                       result.status === 'verified' ? 'text-success' :
-                      result.status === 'partial' ? 'text-accent' :
+                      result.status === 'partial' ? 'text-amber-500' :
                       'text-destructive'
-                    }`}>{result.trustScore}%</span>
+                    }`}>
+                      <AnimatedCounter value={result.trustScore} suffix="%" duration={800} />
+                    </span>
                   </div>
-                  <Progress value={result.trustScore} className="h-3" />
+                  <AnimatedProgress
+                    value={result.trustScore}
+                    className="h-3"
+                    barClassName={
+                      result.status === 'verified' ? 'bg-success' :
+                      result.status === 'partial' ? 'bg-amber-500' :
+                      'bg-destructive'
+                    }
+                    delay={100}
+                  />
                 </div>
 
                 {/* Status Badge */}
@@ -303,20 +328,20 @@ const Demo = () => {
       {/* CTA */}
       <section className="py-16 bg-secondary/30">
         <div className="container mx-auto px-4">
-          <div className="max-w-3xl mx-auto text-center">
+          <MotionReveal variant="scale" className="max-w-3xl mx-auto text-center">
             <h2 className="font-display text-2xl md:text-3xl font-bold text-foreground mb-4">
               Ready to Verify Real Credentials?
             </h2>
             <p className="text-muted-foreground mb-6">
               Sign up to verify your actual certificates and build your verified credential portfolio.
             </p>
-            <Button variant="hero" size="lg" asChild>
+            <Button variant="hero" size="lg" className="btn-shimmer group" asChild>
               <Link to="/auth">
                 Get Started Free
-                <ArrowRight className="w-5 h-5" />
+                <ArrowRight className="w-5 h-5 transition-transform duration-200 group-hover:translate-x-1" />
               </Link>
             </Button>
-          </div>
+          </MotionReveal>
         </div>
       </section>
     </Layout>

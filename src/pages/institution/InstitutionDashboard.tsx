@@ -1,10 +1,18 @@
-import { Outlet } from "react-router-dom";
+import { useEffect } from "react";
+import { Outlet, useLocation } from "react-router-dom";
 import { InstitutionSidebar } from "@/components/institution/InstitutionSidebar";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { PageTransition } from "@/components/ui/motion";
 
 const InstitutionDashboard = () => {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+  }, [pathname]);
+
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <Navbar />
@@ -16,7 +24,9 @@ const InstitutionDashboard = () => {
               <div className="lg:hidden mb-6">
                 <SidebarTrigger />
               </div>
-              <Outlet />
+              <PageTransition>
+                <Outlet />
+              </PageTransition>
             </main>
           </div>
         </SidebarProvider>

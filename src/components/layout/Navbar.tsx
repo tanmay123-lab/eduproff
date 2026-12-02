@@ -1,8 +1,9 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { Menu, Shield, LogOut, User } from "lucide-react";
-import { useState } from "react";
+import { Menu, LogOut, User } from "lucide-react";
+import eduproffLogo from "@/assets/eduproff-logo.png";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import {
   DropdownMenu,
@@ -44,7 +45,15 @@ export function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const { user, role, signOut } = useAuth();
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const navLinks = user 
     ? (role === "recruiter" ? recruiterLinks : role === "institution" ? institutionLinks : candidateLinks)
@@ -56,17 +65,22 @@ export function Navbar() {
   };
 
   return (
-    <nav className="fixed top-0 left-0 right-0 z-50 bg-background/90 backdrop-blur-lg border-b border-border">
+    <nav
+      className={`fixed top-0 left-0 right-0 z-50 backdrop-blur-lg border-b transition-all duration-300 ${
+        scrolled
+          ? "bg-background/95 border-border shadow-soft"
+          : "bg-background/80 border-border/60"
+      }`}
+    >
       <div className="container mx-auto px-6">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
-          <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="w-8 h-8 rounded-xl bg-primary flex items-center justify-center group-hover:scale-110 group-hover:shadow-md transition-all duration-200">
-              <Shield className="w-4.5 h-4.5 text-primary-foreground" />
-            </div>
-            <span className="font-display font-bold text-lg text-foreground group-hover:text-primary transition-colors duration-200">
-              EduProof
-            </span>
+          <Link to="/" className="flex items-center group touch-manipulation active:scale-95 transition-transform duration-100">
+            <img
+              src={eduproffLogo}
+              alt="EduProff"
+              className="h-7 sm:h-8 w-auto object-contain group-hover:scale-105 transition-transform duration-150"
+            />
           </Link>
 
           {/* Desktop Navigation */}
@@ -75,7 +89,7 @@ export function Navbar() {
               <Link
                 key={link.href}
                 to={link.href}
-                className={`relative px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${
+                className={`relative px-4 py-2 rounded-full text-sm font-medium transition-[transform,background-color,color] duration-100 touch-manipulation active:scale-95 ${
                   location.pathname === link.href
                     ? "bg-primary/10 text-primary shadow-2xs"
                     : "text-muted-foreground hover:text-foreground hover:bg-secondary/80 hover:scale-[1.03]"
@@ -83,7 +97,7 @@ export function Navbar() {
               >
                 {link.label}
                 {location.pathname === link.href && (
-                  <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-4 h-0.5 bg-primary rounded-full" />
+                  <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-4 h-0.5 bg-primary rounded-full animate-scale-in" />
                 )}
               </Link>
             ))}
@@ -120,7 +134,7 @@ export function Navbar() {
                 <Button variant="ghost" size="sm" asChild>
                   <Link to="/auth">Log In</Link>
                 </Button>
-                <Button size="sm" asChild>
+                <Button size="sm" className="btn-shimmer" asChild>
                   <Link to="/auth">Sign Up</Link>
                 </Button>
               </>
@@ -141,7 +155,7 @@ export function Navbar() {
                     key={link.href}
                     to={link.href}
                     onClick={() => setIsOpen(false)}
-                    className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                    className={`px-4 py-3 rounded-xl text-sm font-medium transition-[transform,background-color,color] duration-100 touch-manipulation active:scale-[0.98] ${
                       location.pathname === link.href
                         ? "bg-primary/8 text-primary"
                         : "text-muted-foreground hover:text-foreground hover:bg-secondary"

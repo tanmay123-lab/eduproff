@@ -1,6 +1,11 @@
 import { Layout } from "@/components/layout/Layout";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
+import {
+  MotionReveal,
+  AnimatedProgress,
+  AmbientBackground,
+} from "@/components/ui/motion";
 import { 
   UserCheck, 
   FileText, 
@@ -11,12 +16,7 @@ import {
   CheckCircle,
   AlertTriangle,
   XCircle,
-  Upload,
-  FileCheck,
-  Copy,
-  Database
 } from "lucide-react";
-import { Progress } from "@/components/ui/progress";
 
 const workflowSteps = [
   {
@@ -108,20 +108,27 @@ const HowItWorks = () => {
   return (
     <Layout>
       {/* Hero */}
-      <section className="pt-24 pb-16 bg-secondary/30">
-        <div className="container mx-auto px-4">
+      <section className="relative pt-24 pb-16 bg-secondary/30 overflow-hidden">
+        <AmbientBackground />
+        <div className="container relative z-10 mx-auto px-4">
           <div className="max-w-3xl mx-auto text-center">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-sm font-medium mb-6">
-              <Shield className="w-4 h-4" />
-              Transparent Verification Process
-            </div>
-            <h1 className="font-display text-4xl md:text-5xl font-bold text-foreground mb-6">
-              How EduProof Works
-            </h1>
-            <p className="text-xl text-muted-foreground leading-relaxed">
-              A four-step verification process inspired by financial trust systems and KYC protocols. 
-              Every check is transparent, every result is explainable.
-            </p>
+            <MotionReveal variant="down" delay={0}>
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-sm font-medium mb-6">
+                <Shield className="w-4 h-4" />
+                Transparent Verification Process
+              </div>
+            </MotionReveal>
+            <MotionReveal variant="up" delay={80}>
+              <h1 className="font-display text-4xl md:text-5xl font-bold text-foreground mb-6">
+                How EduProof Works
+              </h1>
+            </MotionReveal>
+            <MotionReveal variant="up" delay={160}>
+              <p className="text-xl text-muted-foreground leading-relaxed">
+                A four-step verification process inspired by financial trust systems and KYC protocols. 
+                Every check is transparent, every result is explainable.
+              </p>
+            </MotionReveal>
           </div>
         </div>
       </section>
@@ -131,16 +138,16 @@ const HowItWorks = () => {
         <div className="container mx-auto px-4">
           <div className="max-w-4xl mx-auto">
             {workflowSteps.map((step, index) => (
-              <div key={step.step} className="relative mb-16 last:mb-0">
+              <MotionReveal key={step.step} variant="up" delay={index * 110} className="relative mb-16 last:mb-0">
                 {/* Connector Line */}
                 {index < workflowSteps.length - 1 && (
-                  <div className="absolute left-8 top-24 w-0.5 h-[calc(100%-3rem)] bg-border hidden md:block" />
+                  <div className="absolute left-8 top-24 w-0.5 h-[calc(100%-3rem)] bg-gradient-to-b from-primary/50 to-border hidden md:block" />
                 )}
 
-                <div className="flex gap-8">
+                <div className="flex gap-8 group">
                   {/* Step Number */}
                   <div className="flex-shrink-0">
-                    <div className="w-16 h-16 rounded-2xl gradient-hero flex items-center justify-center shadow-glow-primary">
+                    <div className="w-16 h-16 rounded-2xl gradient-hero flex items-center justify-center shadow-glow-primary group-hover:scale-110 group-hover:rotate-3 transition-all duration-300">
                       <step.icon className="w-8 h-8 text-primary-foreground" />
                     </div>
                   </div>
@@ -170,7 +177,7 @@ const HowItWorks = () => {
                     </div>
                   </div>
                 </div>
-              </div>
+              </MotionReveal>
             ))}
           </div>
         </div>
@@ -179,65 +186,76 @@ const HowItWorks = () => {
       {/* Verification Outcomes */}
       <section className="py-24 bg-secondary/30">
         <div className="container mx-auto px-4">
-          <div className="text-center max-w-2xl mx-auto mb-16">
+          <MotionReveal variant="up" className="text-center max-w-2xl mx-auto mb-16">
             <h2 className="font-display text-3xl md:text-4xl font-bold text-foreground mb-4">
               Verification Outcomes
             </h2>
             <p className="text-muted-foreground text-lg">
               Our system provides three possible outcomes, each with transparent reasoning.
             </p>
-          </div>
+          </MotionReveal>
 
           <div className="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto">
-            {verificationExamples.map((example) => (
-              <div
-                key={example.status}
-                className="bg-card rounded-3xl p-7 shadow-soft border border-border/50 hover:shadow-2xl hover:-translate-y-3 hover:scale-[1.02] transition-all duration-300 group cursor-default"
-              >
-                <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-120 group-hover:rotate-3 transition-all duration-300 shadow-xs ${
-                  example.color === 'success' ? 'bg-success/10' :
-                  example.color === 'accent' ? 'bg-accent/10' :
-                  'bg-destructive/10'
-                }`}>
-                  <example.icon className={`w-7 h-7 ${
-                    example.color === 'success' ? 'text-success' :
-                    example.color === 'accent' ? 'text-accent' :
-                    'text-destructive'
-                  }`} />
-                </div>
-
-                <h3 className="font-display text-xl font-semibold text-foreground mb-2 group-hover:text-primary transition-colors">
-                  {example.title}
-                </h3>
-                <p className="text-sm text-muted-foreground mb-4">
-                  {example.description}
-                </p>
-
-                <div className="mb-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm text-muted-foreground">Trust Score</span>
-                    <span className={`font-bold ${
+            {verificationExamples.map((example, index) => (
+              <MotionReveal key={example.status} variant="up" delay={index * 120}>
+                <div
+                  className="h-full bg-card rounded-3xl p-7 shadow-soft border border-border/50 hover:shadow-2xl hover:-translate-y-3 hover:scale-[1.02] transition-all duration-300 group cursor-default"
+                >
+                  <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 shadow-xs ${
+                    example.color === 'success' ? 'bg-success/10' :
+                    example.color === 'accent' ? 'bg-accent/10' :
+                    'bg-destructive/10'
+                  }`}>
+                    <example.icon className={`w-7 h-7 ${
                       example.color === 'success' ? 'text-success' :
-                      example.color === 'accent' ? 'text-accent' :
+                      example.color === 'accent' ? 'text-amber-500' :
                       'text-destructive'
-                    }`}>{example.trustScore}%</span>
+                    }`} />
                   </div>
-                  <Progress value={example.trustScore} className="h-2" />
-                </div>
 
-                <div className="space-y-2">
-                  {example.checks.map((check) => (
-                    <div key={check.name} className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground">{check.name}</span>
-                      {check.passed ? (
-                        <span className="text-success font-medium">✓</span>
-                      ) : (
-                        <span className="text-destructive font-medium">✗</span>
-                      )}
+                  <h3 className="font-display text-xl font-semibold text-foreground mb-2 group-hover:text-primary transition-colors">
+                    {example.title}
+                  </h3>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    {example.description}
+                  </p>
+
+                  <div className="mb-4">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-sm text-muted-foreground">Trust Score</span>
+                      <span className={`font-bold ${
+                        example.color === 'success' ? 'text-success' :
+                        example.color === 'accent' ? 'text-amber-500' :
+                        'text-destructive'
+                      }`}>{example.trustScore}%</span>
                     </div>
-                  ))}
+                    <AnimatedProgress
+                      value={example.trustScore}
+                      barClassName={
+                        example.color === 'success'
+                          ? 'bg-success'
+                          : example.color === 'accent'
+                          ? 'bg-amber-500'
+                          : 'bg-destructive'
+                      }
+                      delay={200 + index * 120}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    {example.checks.map((check) => (
+                      <div key={check.name} className="flex items-center justify-between text-sm">
+                        <span className="text-muted-foreground">{check.name}</span>
+                        {check.passed ? (
+                          <span className="text-success font-medium">✓</span>
+                        ) : (
+                          <span className="text-destructive font-medium">✗</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              </MotionReveal>
             ))}
           </div>
         </div>
@@ -246,7 +264,7 @@ const HowItWorks = () => {
       {/* CTA */}
       <section className="py-24">
         <div className="container mx-auto px-4">
-          <div className="max-w-3xl mx-auto text-center">
+          <MotionReveal variant="scale" className="max-w-3xl mx-auto text-center">
             <h2 className="font-display text-3xl md:text-4xl font-bold text-foreground mb-6">
               Ready to Verify Your Credentials?
             </h2>
@@ -254,17 +272,17 @@ const HowItWorks = () => {
               Experience our transparent verification process firsthand.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Button variant="hero" size="xl" asChild>
+              <Button variant="hero" size="xl" className="btn-shimmer group" asChild>
                 <Link to="/auth">
                   Get Started
-                  <ArrowRight className="w-5 h-5" />
+                  <ArrowRight className="w-5 h-5 transition-transform duration-200 group-hover:translate-x-1" />
                 </Link>
               </Button>
               <Button variant="outline" size="xl" asChild>
                 <Link to="/demo">View Demo</Link>
               </Button>
             </div>
-          </div>
+          </MotionReveal>
         </div>
       </section>
     </Layout>

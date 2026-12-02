@@ -3,6 +3,9 @@ import tailwindcssAnimate from "tailwindcss-animate";
 
 export default {
   darkMode: ["class"],
+  future: {
+    hoverOnlyWhenSupported: true,
+  },
   content: ["./pages/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
   prefix: "",
   theme: {
@@ -176,17 +179,85 @@ export default {
   				'100%': {
   					backgroundPosition: '200% 0'
   				}
+  			},
+  			'page-enter': {
+  				'0%': {
+  					opacity: '0',
+  					transform: 'translateY(12px) scale(0.995)'
+  				},
+  				'100%': {
+  					opacity: '1',
+  					transform: 'translateY(0) scale(1)'
+  				}
+  			},
+  			'blob-drift': {
+  				'0%, 100%': {
+  					transform: 'translate3d(0px, 0px, 0) scale(1)'
+  				},
+  				'33%': {
+  					transform: 'translate3d(24px, -18px, 0) scale(1.06)'
+  				},
+  				'66%': {
+  					transform: 'translate3d(-18px, 14px, 0) scale(0.96)'
+  				}
+  			},
+  			'blob-drift-reverse': {
+  				'0%, 100%': {
+  					transform: 'translate3d(0px, 0px, 0) scale(1)'
+  				},
+  				'33%': {
+  					transform: 'translate3d(-22px, 16px, 0) scale(0.95)'
+  				},
+  				'66%': {
+  					transform: 'translate3d(20px, -14px, 0) scale(1.07)'
+  				}
+  			},
+  			'float-slow': {
+  				'0%, 100%': {
+  					transform: 'translateY(0px)'
+  				},
+  				'50%': {
+  					transform: 'translateY(-8px)'
+  				}
+  			},
+  			'gradient-shift': {
+  				'0%, 100%': {
+  					backgroundPosition: '0% 50%'
+  				},
+  				'50%': {
+  					backgroundPosition: '100% 50%'
+  				}
+  			},
+  			'pulse-ring': {
+  				'0%': {
+  					transform: 'scale(0.95)',
+  					opacity: '0.7'
+  				},
+  				'70%': {
+  					transform: 'scale(1.2)',
+  					opacity: '0'
+  				},
+  				'100%': {
+  					transform: 'scale(1.2)',
+  					opacity: '0'
+  				}
   			}
   		},
   		animation: {
-  			'accordion-down': 'accordion-down 0.2s ease-out',
-  			'accordion-up': 'accordion-up 0.2s ease-out',
-  			'fade-in': 'fade-in 0.5s ease-out forwards',
-  			'fade-in-up': 'fade-in-up 0.6s ease-out forwards',
-  			'scale-in': 'scale-in 0.3s ease-out forwards',
-  			float: 'float 3s ease-in-out infinite',
-  			'pulse-soft': 'pulse-soft 2s ease-in-out infinite',
-  			shimmer: 'shimmer 2s linear infinite'
+  			'accordion-down': 'accordion-down 0.16s ease-out',
+  			'accordion-up': 'accordion-up 0.16s ease-out',
+  			'fade-in': 'fade-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+  			'fade-in-up': 'fade-in-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+  			'scale-in': 'scale-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+  			float: 'float 3.5s ease-in-out infinite',
+  			'float-slow': 'float-slow 5s ease-in-out infinite',
+  			'pulse-soft': 'pulse-soft 2.4s ease-in-out infinite',
+  			shimmer: 'shimmer 2.2s linear infinite',
+  			'page-enter': 'page-enter 0.42s cubic-bezier(0.22, 1, 0.36, 1) both',
+  			'blob-drift': 'blob-drift 14s ease-in-out infinite',
+  			'blob-drift-reverse': 'blob-drift-reverse 16s ease-in-out infinite',
+  			'gradient-shift': 'gradient-shift 6s ease infinite',
+  			'pulse-ring': 'pulse-ring 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite'
   		},
   		boxShadow: {
   			'2xs': 'var(--shadow-2xs)',

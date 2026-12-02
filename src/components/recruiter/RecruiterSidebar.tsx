@@ -33,7 +33,7 @@ export function RecruiterSidebar() {
                     <NavLink
                       to={item.url}
                       end={item.url === "/recruiter"}
-                      className="flex items-center gap-3 px-4 py-2.5 rounded-2xl text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
+                      className="flex items-center gap-3 px-4 py-3 sm:py-2.5 rounded-2xl text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-secondary hover:translate-x-1 transition-all duration-200 touch-manipulation active:scale-[0.98]"
                       activeClassName="bg-primary/10 text-primary font-semibold shadow-sm"
                     >
                       <item.icon className="w-4 h-4" />

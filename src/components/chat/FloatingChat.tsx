@@ -11,11 +11,12 @@ import {
   User as UserIcon,
   RotateCcw
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { processSafarMessage, ChatMessage, SupportedLanguage } from "@/services/safarAiEngine";
 
 export function FloatingChat() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
   const [lang] = useState<SupportedLanguage>("en");
   const [inputValue, setInputValue] = useState("");
@@ -23,6 +24,15 @@ export function FloatingChat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const redirectTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current !== null) {
+        window.clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   // Initialize greeting on first open
   useEffect(() => {
@@ -32,8 +42,8 @@ export function FloatingChat() {
           id: "welcome-1",
           sender: "bot",
           text: lang === "hi"
-            ? "नमस्ते! मैं 'सफर' हूँ — आपका EduProof AI सहायक 🌟\n\nमैं प्रमाणपत्र सत्यापन, ट्रस्ट स्कोर, या छात्र/रिक्रूटर पोर्टल में आपकी सहायता के लिए तैयार हूँ।\n\nआप किसी भी सर्टिफिकेट आईडी को सीधे यहाँ लिखकर भी सत्यापित कर सकते हैं!"
-            : "Hello! I am Safar — your EduProof AI Assistant 🌟\n\nI am here to guide you through credential verification, real-time trust scoring, and our student/recruiter portals.\n\nYou can also paste any Certificate ID directly here to check its authenticity!",
+            ? "नमस्ते! मैं 'सफर' हूँ — आपका अपना पर्सनलाइज़्ड EduProof चैटबॉट 🌟\n\nआप मुझसे कोई भी सवाल पूछ सकते हैं और मैं आपको सीधे ज़रूरी सेक्शन पर रीडायरेक्ट कर दूंगा!\n\nआप यहाँ कोई भी सर्टिफिकेट आईडी भी पेस्ट कर सकते हैं।"
+            : "Hi! This is Safar — aapka apna personalised EduProof chatbot 🌟\n\nAsk me any question or tell me what you're looking for, and I'll redirect you straight to the required area!\n\nYou can also paste any Certificate ID directly here to verify it.",
           action: {
             label: lang === "hi" ? "सत्यापन पोर्टल पर जाएं" : "Go to Verification Portal",
             to: "/check"
@@ -54,7 +64,8 @@ export function FloatingChat() {
   // Focus input when opened
   useEffect(() => {
     if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 150);
+      const frame = requestAnimationFrame(() => inputRef.current?.focus());
+      return () => cancelAnimationFrame(frame);
     }
   }, [isOpen]);
 
@@ -80,9 +91,23 @@ export function FloatingChat() {
         sender: "bot",
         text: response.text,
         action: response.action,
+        shouldRedirect: response.shouldRedirect,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
       };
       setMessages((prev) => [...prev, botMessage]);
+
+      if (response.shouldRedirect && response.action?.to) {
+        const targetPath = response.action.to;
+        const currentFullPath = location.pathname + location.search;
+        if (currentFullPath !== targetPath) {
+          if (redirectTimerRef.current !== null) {
+            window.clearTimeout(redirectTimerRef.current);
+          }
+          redirectTimerRef.current = window.setTimeout(() => {
+            navigate(targetPath);
+          }, 1100);
+        }
+      }
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -101,6 +126,10 @@ export function FloatingChat() {
   };
 
   const handleResetChat = () => {
+    if (redirectTimerRef.current !== null) {
+      window.clearTimeout(redirectTimerRef.current);
+      redirectTimerRef.current = null;
+    }
     setMessages([]);
   };
 
@@ -112,26 +141,28 @@ export function FloatingChat() {
     <>
       {/* Floating Trigger Button */}
       {!isOpen && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 animate-float">
-          <div
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3">
+          <button
+            type="button"
             onClick={() => setIsOpen(true)}
-            className="hidden sm:flex items-center gap-2 bg-card text-card-foreground text-xs font-semibold px-4 py-2 rounded-full shadow-lg border border-primary/30 animate-in fade-in slide-in-from-right-6 duration-500 hover:scale-105 active:scale-95 transition-all cursor-pointer"
+            className="hidden sm:flex items-center gap-2 bg-card text-card-foreground text-xs font-semibold px-4 py-2 rounded-full shadow-lg border border-primary/30 animate-in fade-in slide-in-from-right-4 duration-150 hover:scale-105 active:scale-95 transition-transform duration-100 touch-manipulation cursor-pointer"
           >
             <span className="relative flex h-2.5 w-2.5">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
             </span>
             <span className="bg-gradient-to-r from-emerald-600 to-teal-600 bg-clip-text text-transparent font-bold">Ask Safar AI ✨</span>
-          </div>
+          </button>
 
           <button
+            type="button"
             onClick={() => setIsOpen(true)}
             aria-label="Open Safar AI Assistant"
-            className="group relative p-4 rounded-full bg-gradient-to-tr from-emerald-600 via-teal-600 to-emerald-500 text-white shadow-[0_10px_30px_-5px_rgba(16,185,129,0.5)] hover:shadow-[0_15px_35px_-5px_rgba(16,185,129,0.7)] hover:scale-115 active:scale-95 transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-primary/40 flex items-center justify-center before:absolute before:-inset-1.5 before:rounded-full before:bg-emerald-500/25 before:animate-ping before:-z-10"
+            className="group relative p-4 rounded-full bg-gradient-to-tr from-emerald-600 via-teal-600 to-emerald-500 text-white shadow-[0_10px_30px_-5px_rgba(16,185,129,0.5)] hover:shadow-[0_15px_35px_-5px_rgba(16,185,129,0.7)] hover:scale-110 active:scale-95 transition-transform duration-100 touch-manipulation focus:outline-none focus:ring-4 focus:ring-primary/40 flex items-center justify-center"
           >
             <div className="relative">
-              <MessageSquare className="w-6 h-6 transition-transform group-hover:rotate-12 duration-300" />
-              <Sparkles className="w-4 h-4 text-yellow-300 absolute -top-2 -right-2 animate-bounce [animation-duration:1.5s]" />
+              <MessageSquare className="w-6 h-6 transition-transform group-hover:rotate-12 duration-150" />
+              <Sparkles className="w-4 h-4 text-yellow-300 absolute -top-2 -right-2" />
             </div>
           </button>
         </div>
@@ -139,7 +170,7 @@ export function FloatingChat() {
 
       {/* Floating Chat Modal */}
       {isOpen && (
-        <div className="fixed bottom-6 right-4 sm:right-6 w-[400px] max-w-[calc(100vw-2rem)] h-[585px] max-h-[85vh] bg-card text-card-foreground rounded-3xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.3)] flex flex-col z-50 border border-primary/25 overflow-hidden animate-in fade-in-0 zoom-in-90 slide-in-from-bottom-8 duration-300 ease-out backdrop-blur-sm">
+        <div className="fixed bottom-6 right-4 sm:right-6 w-[400px] max-w-[calc(100vw-2rem)] h-[585px] max-h-[85vh] bg-card text-card-foreground rounded-3xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.3)] flex flex-col z-50 border border-primary/25 overflow-hidden animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-4 duration-150 ease-out">
 
           {/* Header */}
           <div className="bg-gradient-to-r from-emerald-600 via-teal-700 to-emerald-700 text-white px-5 py-4 flex items-center justify-between shadow-sm rounded-t-3xl">
@@ -262,13 +293,13 @@ export function FloatingChat() {
                   : "Ask Safar or paste Certificate ID..."
               }
               disabled={isLoading}
-              className="flex-1 bg-secondary/60 border border-border rounded-full px-4 py-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-4 focus:ring-primary/25 focus:border-primary transition-all duration-200"
+              className="flex-1 bg-secondary/60 border border-border rounded-full px-4 py-2.5 text-base sm:text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-4 focus:ring-primary/25 focus:border-primary transition-[border-color,box-shadow] duration-100 touch-manipulation"
             />
             <button
               type="submit"
               disabled={!inputValue.trim() || isLoading}
               aria-label="Send Message"
-              className="group p-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white hover:from-emerald-500 hover:to-teal-500 hover:scale-110 active:scale-90 disabled:opacity-40 disabled:hover:scale-100 transition-all duration-200 flex-shrink-0 shadow-md"
+              className="group p-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white hover:from-emerald-500 hover:to-teal-500 hover:scale-110 active:scale-90 disabled:opacity-40 disabled:hover:scale-100 transition-transform duration-100 touch-manipulation flex-shrink-0 shadow-md"
             >
               <Send className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform duration-200" />
             </button>
