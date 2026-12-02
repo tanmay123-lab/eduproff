@@ -166,10 +166,9 @@ const Auth = () => {
         } else {
           toast({
             title: "Welcome to EduProof! 🎉",
-            description: "Your account has been created successfully.",
+            description: "Your account starts with candidate access. Recruiter and institution access requires approval.",
           });
-          const target = selectedRole === "recruiter" ? "/recruiter" : selectedRole === "institution" ? "/institution" : "/student";
-          navigate(target, { replace: true });
+          navigate("/student", { replace: true });
         }
       } else {
         const { error, role: loggedRole } = await signIn(email, password);
@@ -214,13 +213,11 @@ const Auth = () => {
           variant: "destructive",
         });
       } else if (offlineFallback) {
-        const targetRole = roleChoice || "candidate";
         toast({
           title: "Signed in with Demo Google Account",
           description: "Supabase backend is currently unreachable, so you are using an offline demo session.",
         });
-        const target = targetRole === "recruiter" ? "/recruiter" : targetRole === "institution" ? "/institution" : "/student";
-        navigate(target, { replace: true });
+        navigate("/student", { replace: true });
       }
     } finally {
       setIsGoogleSubmitting(false);
@@ -306,7 +303,7 @@ const Auth = () => {
         return {
           badge: "Get Started",
           title: "Create Your Account ✨",
-          description: "Join EduProof and start verifying your achievements today.",
+          description: "New accounts start with candidate access. Recruiter and institution access requires approval.",
         };
       default:
         return {

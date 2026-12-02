@@ -66,7 +66,7 @@ describe("signInWithGoogle", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("user-email")).toHaveTextContent("demo.google@eduproof.app");
-      expect(screen.getByTestId("user-role")).toHaveTextContent("recruiter");
+      expect(screen.getByTestId("user-role")).toHaveTextContent("candidate");
     });
     const saved = JSON.parse(localStorage.getItem("eduproof_active_session") || "{}") as {
       user?: { email_confirmed_at?: string };
