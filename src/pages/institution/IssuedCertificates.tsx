@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { Search, FileText, Calendar, User, Hash, Loader2 } from "lucide-react";
+import { MotionReveal } from "@/components/ui/motion";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -39,7 +40,7 @@ const IssuedCertificates = () => {
 
   return (
     <div>
-      <div className="mb-8">
+      <MotionReveal variant="up" className="mb-8">
         <h1 className="font-display text-2xl font-bold text-foreground mb-2 flex items-center gap-2">
           <FileText className="w-6 h-6 text-primary" />
           Issued Certificates
@@ -47,19 +48,19 @@ const IssuedCertificates = () => {
         <p className="text-muted-foreground">
           {certs.length} certificate{certs.length !== 1 ? "s" : ""} issued
         </p>
-      </div>
+      </MotionReveal>
 
-      <div className="mb-6 relative max-w-md">
+      <MotionReveal variant="up" delay={70} className="mb-6 relative max-w-md">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
         <Input placeholder="Search by student name or code..." value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
-      </div>
+      </MotionReveal>
 
       {loading ? (
         <div className="flex items-center justify-center py-16">
           <Loader2 className="w-8 h-8 animate-spin text-primary" />
         </div>
       ) : (
-        <div className="bg-card rounded-2xl shadow-soft border border-border/50 overflow-hidden">
+        <MotionReveal variant="up" delay={120} className="bg-card rounded-2xl shadow-soft border border-border/50 overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>
@@ -77,8 +78,12 @@ const IssuedCertificates = () => {
                   </TableCell>
                 </TableRow>
               ) : (
-                filtered.map(cert => (
-                  <TableRow key={cert.certificate_id}>
+                filtered.map((cert, index) => (
+                  <TableRow
+                    key={cert.certificate_id}
+                    className="hover:bg-secondary/50 transition-colors animate-fade-in"
+                    style={{ animationDelay: `${Math.min(index * 35, 300)}ms` }}
+                  >
                     <TableCell className="font-medium">{cert.student_name}</TableCell>
                     <TableCell>{cert.course_name}</TableCell>
                     <TableCell>{new Date(cert.issue_date).toLocaleDateString()}</TableCell>
@@ -92,7 +97,7 @@ const IssuedCertificates = () => {
               )}
             </TableBody>
           </Table>
-        </div>
+        </MotionReveal>
       )}
     </div>
   );

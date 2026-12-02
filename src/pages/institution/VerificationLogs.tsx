@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { ShieldCheck, CheckCircle, XCircle, Loader2 } from "lucide-react";
+import { MotionReveal } from "@/components/ui/motion";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -39,7 +40,7 @@ const VerificationLogs = () => {
 
   return (
     <div>
-      <div className="mb-8">
+      <MotionReveal variant="up" className="mb-8">
         <h1 className="font-display text-2xl font-bold text-foreground mb-2 flex items-center gap-2">
           <ShieldCheck className="w-6 h-6 text-primary" />
           Verification Logs
@@ -47,20 +48,20 @@ const VerificationLogs = () => {
         <p className="text-muted-foreground">
           Track how your certificates are being verified by recruiters.
         </p>
-      </div>
+      </MotionReveal>
 
       {loading ? (
         <div className="flex justify-center py-16">
           <Loader2 className="w-8 h-8 animate-spin text-primary" />
         </div>
       ) : logs.length === 0 ? (
-        <div className="bg-card rounded-2xl p-12 shadow-soft border border-border/50 text-center">
-          <ShieldCheck className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+        <MotionReveal variant="scale" delay={90} className="bg-card rounded-2xl p-12 shadow-soft border border-border/50 text-center">
+          <ShieldCheck className="w-12 h-12 text-muted-foreground mx-auto mb-4 animate-float-slow" />
           <h3 className="font-display text-lg font-semibold text-foreground mb-2">No verification logs yet</h3>
           <p className="text-muted-foreground">Logs will appear here when recruiters verify your certificates.</p>
-        </div>
+        </MotionReveal>
       ) : (
-        <div className="bg-card rounded-2xl shadow-soft border border-border/50 overflow-hidden">
+        <MotionReveal variant="up" delay={90} className="bg-card rounded-2xl shadow-soft border border-border/50 overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>
@@ -97,7 +98,7 @@ const VerificationLogs = () => {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </MotionReveal>
       )}
     </div>
   );

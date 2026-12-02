@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { FilePlus, CheckCircle, Copy, Loader2 } from "lucide-react";
+import { MotionReveal } from "@/components/ui/motion";
 
 const IssueCertificate = () => {
   const [certificateId, setCertificateId] = useState("");
@@ -71,7 +72,7 @@ const IssueCertificate = () => {
 
   return (
     <div className="max-w-lg">
-      <div className="mb-8">
+      <MotionReveal variant="up" className="mb-8">
         <h1 className="font-display text-2xl font-bold text-foreground mb-1 flex items-center gap-2">
           <FilePlus className="w-5 h-5 text-primary" />
           Issue Certificate
@@ -79,10 +80,10 @@ const IssueCertificate = () => {
         <p className="text-sm text-muted-foreground">
           Fill in the details to issue a new certificate with a unique Certificate ID.
         </p>
-      </div>
+      </MotionReveal>
 
       {issuedCode && (
-        <div className="mb-6 p-4 rounded-xl bg-success/8 border border-success/15">
+        <div className="mb-6 p-4 rounded-xl bg-success/8 border border-success/15 animate-scale-in">
           <div className="flex items-center gap-2 mb-2">
             <CheckCircle className="w-4 h-4 text-success" />
             <span className="font-semibold text-sm text-foreground">Certificate Issued Successfully</span>
@@ -98,7 +99,8 @@ const IssueCertificate = () => {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="bg-card rounded-2xl p-6 shadow-card border border-border space-y-5">
+      <MotionReveal variant="up" delay={100}>
+        <form onSubmit={handleSubmit} className="bg-card rounded-2xl p-6 shadow-card border border-border space-y-5">
         <div className="space-y-1.5">
           <Label htmlFor="certificateId" className="text-sm font-medium">Certificate ID / Issue ID *</Label>
           <Input id="certificateId" value={certificateId} onChange={e => setCertificateId(e.target.value)} placeholder="e.g. EDU-2025-004" />
@@ -116,7 +118,7 @@ const IssueCertificate = () => {
           <Label htmlFor="issueDate" className="text-sm font-medium">Issue Date *</Label>
           <Input id="issueDate" type="date" value={issueDate} onChange={e => setIssueDate(e.target.value)} />
         </div>
-        <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
+        <Button type="submit" size="lg" className="w-full btn-shimmer" disabled={isSubmitting}>
           {isSubmitting ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -130,6 +132,7 @@ const IssueCertificate = () => {
           )}
         </Button>
       </form>
+      </MotionReveal>
     </div>
   );
 };

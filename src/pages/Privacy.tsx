@@ -1,13 +1,15 @@
 import { Layout } from "@/components/layout/Layout";
 import { Shield, Lock, FileText, Scale, UserCheck, AlertCircle, Building, CheckCircle2, Mail, MapPin, Clock } from "lucide-react";
+import { MotionReveal, AmbientBackground } from "@/components/ui/motion";
 
 const Privacy = () => {
   return (
     <Layout>
       {/* Hero Section */}
-      <section className="pt-24 pb-16 bg-gradient-to-b from-secondary/50 to-background">
-        <div className="container mx-auto px-4">
-          <div className="max-w-4xl mx-auto text-center">
+      <section className="relative pt-24 pb-16 bg-gradient-to-b from-secondary/50 to-background overflow-hidden">
+        <AmbientBackground />
+        <div className="container relative z-10 mx-auto px-4">
+          <MotionReveal variant="up" className="max-w-4xl mx-auto text-center">
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-sm font-medium mb-6">
               <Shield className="w-4 h-4" />
               Compliant with DPDP Act, 2023 & IT Act, 2000 (India)
@@ -22,7 +24,7 @@ const Privacy = () => {
               <Clock className="w-3.5 h-3.5" />
               Last Updated & Reviewed: February 2026 • Effective in Republic of India
             </div>
-          </div>
+          </MotionReveal>
         </div>
       </section>
 
@@ -31,7 +33,7 @@ const Privacy = () => {
         <div className="container mx-auto px-4">
           <div className="max-w-4xl mx-auto space-y-8">
             {/* Regulatory Notice Banner */}
-            <div className="bg-primary/5 rounded-3xl p-6 sm:p-8 border border-primary/20 flex flex-col sm:flex-row items-start gap-4">
+            <MotionReveal variant="up" delay={80} className="bg-primary/5 rounded-3xl p-6 sm:p-8 border border-primary/20 flex flex-col sm:flex-row items-start gap-4">
               <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
                 <Scale className="w-6 h-6" />
               </div>
@@ -45,10 +47,10 @@ const Privacy = () => {
                   and the <strong>Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021</strong>.
                 </p>
               </div>
-            </div>
+            </MotionReveal>
 
             {/* Content Container */}
-            <div className="bg-card rounded-3xl p-6 sm:p-10 shadow-soft border border-border/50 space-y-10">
+            <MotionReveal variant="up" delay={140} className="bg-card rounded-3xl p-6 sm:p-10 shadow-soft border border-border/50 space-y-10">
               {/* 1. Introduction & Data Fiduciary */}
               <div>
                 <div className="flex items-center gap-3 mb-3">
@@ -335,7 +337,7 @@ const Privacy = () => {
                   </div>
                 </div>
               </div>
-            </div>
+            </MotionReveal>
           </div>
         </div>
       </section>
