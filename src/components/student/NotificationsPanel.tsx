@@ -64,8 +64,12 @@ export const NotificationsPanel = ({ certificates }: NotificationsPanelProps) =>
             </div>
           </div>
         ) : (
-          notifications.map((notif) => (
-            <div key={notif.id} className="flex items-start gap-3 p-3 rounded-lg bg-secondary/50">
+          notifications.map((notif, index) => (
+            <div
+              key={notif.id}
+              className="flex items-start gap-3 p-3 rounded-lg bg-secondary/50 hover-row animate-fade-in-up"
+              style={{ animationDelay: `${index * 60}ms` }}
+            >
               {getIcon(notif.type)}
               <div className="flex-1 min-w-0">
                 <p className="text-sm text-foreground">{notif.message}</p>
