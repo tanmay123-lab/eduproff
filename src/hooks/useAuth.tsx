@@ -20,7 +20,6 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const LOCAL_SESSION_KEY = "eduproof_active_session";
-const LOCAL_ROLE_KEY = "eduproof_active_role";
 
 async function fetchRole(userId: string): Promise<UserRole> {
   const { data, error } = await supabase
@@ -45,11 +44,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Load active local session if present
     try {
       const stored = localStorage.getItem(LOCAL_SESSION_KEY);
-      const storedRole = localStorage.getItem(LOCAL_ROLE_KEY) as UserRole;
-      if (stored && storedRole) {
+      if (stored) {
         const parsed = JSON.parse(stored) as Session;
         setSession(parsed);
-        setRole(storedRole);
+        setRole("candidate");
         setLoading(false);
       }
     } catch {
@@ -71,12 +69,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           try {
             nextRole = await fetchRole(currentSession.user.id);
           } catch {
-            nextRole = (currentSession.user.user_metadata?.signup_role as UserRole) || null;
+            nextRole = null;
           } finally {
             if (revision === currentRevision) {
-              const effectiveRole = nextRole || (currentSession.user.user_metadata?.signup_role as UserRole) || "candidate";
+              const effectiveRole = nextRole || "candidate";
               setRole(effectiveRole);
-              localStorage.setItem(LOCAL_ROLE_KEY, effectiveRole);
               setLoading(false);
             }
           }
@@ -84,10 +81,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else {
         try {
           const stored = localStorage.getItem(LOCAL_SESSION_KEY);
-          const storedRole = localStorage.getItem(LOCAL_ROLE_KEY) as UserRole;
-          if (stored && storedRole) {
+          if (stored) {
             setSession(JSON.parse(stored));
-            setRole(storedRole);
+            setRole("candidate");
           } else {
             setSession(null);
             setRole(null);
@@ -111,7 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const user: User = {
       id: `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       app_metadata: { provider: "email" },
-      user_metadata: { full_name: fullName, signup_role: selectedRole, role: selectedRole },
+      user_metadata: { full_name: fullName, requested_role: selectedRole },
       aud: "authenticated",
       created_at: new Date().toISOString(),
       email: email.trim(),
@@ -128,12 +124,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     try {
       localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(localSession));
-      localStorage.setItem(LOCAL_ROLE_KEY, selectedRole);
     } catch {
       // Storage unavailable
     }
     setSession(localSession);
-    setRole(selectedRole);
+    setRole("candidate");
     setLoading(false);
     return { user, session: localSession };
   };
@@ -143,7 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
-        options: { data: { full_name: fullName.trim(), signup_role: selectedRole } },
+        options: { data: { full_name: fullName.trim(), requested_role: selectedRole } },
       });
 
       if (error) {
@@ -159,9 +154,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (data.session) {
         setSession(data.session);
-        setRole(selectedRole);
+        setRole("candidate");
         localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(data.session));
-        localStorage.setItem(LOCAL_ROLE_KEY, selectedRole);
       }
 
       return { error: null, confirmationRequired: !data.session };
@@ -180,13 +174,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (isNetworkOrPaused) {
           const stored = localStorage.getItem(LOCAL_SESSION_KEY);
-          const storedRole = localStorage.getItem(LOCAL_ROLE_KEY) as UserRole;
-          if (stored && storedRole) {
+          if (stored) {
             const parsed = JSON.parse(stored) as Session;
             if (parsed.user.email?.toLowerCase() === email.trim().toLowerCase()) {
               setSession(parsed);
-              setRole(storedRole);
-              return { error: null, role: storedRole };
+              setRole("candidate");
+              return { error: null, role: "candidate" };
             }
           }
           createLocalFallbackSession(email, email.split("@")[0], "candidate");
@@ -197,9 +190,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (!data.user) return { error: new Error("Sign-in failed"), role: null };
       const remoteRole = await fetchRole(data.user.id);
-      const effectiveRole = remoteRole || (data.user.user_metadata?.signup_role as UserRole) || "candidate";
+      const effectiveRole = remoteRole || "candidate";
       setRole(effectiveRole);
-      localStorage.setItem(LOCAL_ROLE_KEY, effectiveRole);
       return { error: null, role: effectiveRole };
     } catch {
       createLocalFallbackSession(email, email.split("@")[0], "candidate");
@@ -210,7 +202,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     try {
       localStorage.removeItem(LOCAL_SESSION_KEY);
-      localStorage.removeItem(LOCAL_ROLE_KEY);
     } catch {
       // Storage unavailable
     }
