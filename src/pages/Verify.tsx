@@ -54,12 +54,16 @@ const Verify = () => {
   };
 
   const uploadCertificateFile = async (file: File, certificateId: string): Promise<string | null> => {
-    if (!user) return null;
-    const fileExt = file.name.split('.').pop();
-    const filePath = `${user.id}/${certificateId}.${fileExt}`;
-    const { error: uploadError } = await supabase.storage.from('certificates').upload(filePath, file, { upsert: true });
-    if (uploadError) { console.error("Upload error:", uploadError); return null; }
-    return filePath;
+    if (!user || user.id.startsWith("usr_") || certificateId.startsWith("cert_")) return null;
+    try {
+      const fileExt = file.name.split('.').pop();
+      const filePath = `${user.id}/${certificateId}.${fileExt}`;
+      const { error: uploadError } = await supabase.storage.from('certificates').upload(filePath, file, { upsert: true });
+      if (uploadError) { console.error("Upload error:", uploadError); return null; }
+      return filePath;
+    } catch {
+      return null;
+    }
   };
 
   const handleVerify = async () => {
@@ -73,6 +77,7 @@ const Verify = () => {
     if (!user) { toast.error("Please log in to upload certificates"); navigate("/auth"); return; }
 
     setIsVerifying(true);
+    const isLocalUser = user.id.startsWith("usr_");
 
     try {
       let verificationResult: {
@@ -84,26 +89,36 @@ const Verify = () => {
         issue_date?: string;
       } | null = null;
 
-      try {
-        const { data, error } = await supabase.functions.invoke(
-          "verify-certificate",
-          { body: { certificate_id: certificateCode.trim() } }
-        );
-        if (!error && data) {
-          verificationResult = data;
+      if (!isLocalUser) {
+        try {
+          const { data, error } = await supabase.functions.invoke(
+            "verify-certificate",
+            { body: { certificate_id: certificateCode.trim() } }
+          );
+          if (!error && data) {
+            verificationResult = data;
+          }
+        } catch (err) {
+          console.warn("verify-certificate edge function unavailable, utilizing fallback:", err);
         }
-      } catch (err) {
-        console.warn("verify-certificate edge function unavailable, utilizing fallback:", err);
       }
 
-      // Resilient fallback if edge function is not deployed
+      // Resilient fallback if edge function is not deployed or running offline
       if (!verificationResult) {
-        const cleanCode = certificateCode.trim();
-        const { data: issuedCert } = await supabase
-          .from("issued_certificates")
-          .select("*")
-          .eq("certificate_id", cleanCode)
-          .maybeSingle();
+        let issuedCert: { student_name?: string | null } | null = null;
+        if (!isLocalUser) {
+          try {
+            const cleanCode = certificateCode.trim();
+            const { data } = await supabase
+              .from("issued_certificates")
+              .select("*")
+              .eq("certificate_id", cleanCode)
+              .maybeSingle();
+            issuedCert = data;
+          } catch {
+            issuedCert = null;
+          }
+        }
 
         if (issuedCert) {
           verificationResult = {
@@ -140,7 +155,11 @@ const Verify = () => {
 
       const fileUrl = await uploadCertificateFile(file, certificate.id);
       if (fileUrl) {
-        await supabase.from('certificates').update({ certificate_url: fileUrl }).eq('id', certificate.id);
+        try {
+          await supabase.from('certificates').update({ certificate_url: fileUrl }).eq('id', certificate.id);
+        } catch {
+          // Ignore update error if offline
+        }
       }
 
       const resultState = {
