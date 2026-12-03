@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import "@testing-library/jest-dom/vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
@@ -38,7 +39,7 @@ function GoogleAuthHarness() {
 }
 
 describe("signInWithGoogle", () => {
-  const originalFetch = global.fetch;
+  const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
     localStorage.clear();
@@ -47,12 +48,12 @@ describe("signInWithGoogle", () => {
   });
 
   afterEach(() => {
-    global.fetch = originalFetch;
+    globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
   });
 
   it("falls back to an offline demo Google session when Supabase is unreachable", async () => {
-    global.fetch = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
 
     render(
       <MemoryRouter>
@@ -115,7 +116,7 @@ describe("signInWithGoogle", () => {
   });
 
   it("returns a descriptive error when Supabase is reachable but Google provider is disabled", async () => {
-    global.fetch = vi.fn().mockResolvedValue({
+    globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => ({ external: { google: false } }),
@@ -153,7 +154,7 @@ describe("signInWithGoogle", () => {
   });
 
   it("redirects via Supabase OAuth when Supabase is reachable and Google provider is enabled", async () => {
-    global.fetch = vi.fn().mockResolvedValue({
+    globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => ({ external: { google: true } }),
