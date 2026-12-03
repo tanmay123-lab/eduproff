@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { Component, Suspense, lazy, type ComponentType, type ErrorInfo, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -9,32 +9,105 @@ import { ScrollProgressBar } from "@/components/ui/motion";
 
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Index from "./pages/Index";
+import Careers from "./pages/Careers";
 
-const Auth = lazy(() => import("./pages/Auth"));
-const Student = lazy(() => import("./pages/Student"));
-const Verify = lazy(() => import("./pages/Verify"));
-const GenerateCV = lazy(() => import("./pages/GenerateCV"));
-const UploadSuccess = lazy(() => import("./pages/UploadSuccess"));
-const UploadFailed = lazy(() => import("./pages/UploadFailed"));
-const Support = lazy(() => import("./pages/Support"));
-const Careers = lazy(() => import("./pages/Careers"));
-const PublicVerify = lazy(() => import("./pages/PublicVerify"));
-const HowItWorks = lazy(() => import("./pages/HowItWorks"));
-const Demo = lazy(() => import("./pages/Demo"));
-const About = lazy(() => import("./pages/About"));
-const Privacy = lazy(() => import("./pages/Privacy"));
-const Terms = lazy(() => import("./pages/Terms"));
-const NotFound = lazy(() => import("./pages/NotFound"));
-const InstitutionDashboard = lazy(() => import("./pages/institution/InstitutionDashboard"));
-const InstitutionOverview = lazy(() => import("./pages/institution/InstitutionOverview"));
-const IssueCertificate = lazy(() => import("./pages/institution/IssueCertificate"));
-const IssuedCertificates = lazy(() => import("./pages/institution/IssuedCertificates"));
-const VerificationLogs = lazy(() => import("./pages/institution/VerificationLogs"));
-const InstitutionAnalytics = lazy(() => import("./pages/institution/InstitutionAnalytics"));
-const RecruiterDashboard = lazy(() => import("./pages/recruiter/RecruiterDashboard"));
-const RecruiterOverview = lazy(() => import("./pages/recruiter/RecruiterOverview"));
-const RecruiterStudents = lazy(() => import("./pages/recruiter/RecruiterStudents"));
-const RecruiterShortlist = lazy(() => import("./pages/recruiter/RecruiterShortlist"));
+const CHUNK_RELOAD_KEY = "eduproof_chunk_reload_attempted";
+
+function isChunkLoadError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? "");
+  return /dynamically imported module|importing a module script failed|loading chunk|loading css chunk/i.test(msg);
+}
+
+function lazyWithRetry<T extends ComponentType<unknown>>(
+  importer: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    try {
+      const mod = await importer();
+      try {
+        sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+      } catch {
+        // Storage unavailable
+      }
+      return mod;
+    } catch (error) {
+      if (isChunkLoadError(error)) {
+        try {
+          const alreadyReloaded = sessionStorage.getItem(CHUNK_RELOAD_KEY);
+          if (!alreadyReloaded) {
+            sessionStorage.setItem(CHUNK_RELOAD_KEY, "1");
+            window.location.reload();
+            return new Promise<{ default: T }>(() => {});
+          }
+        } catch {
+          window.location.reload();
+          return new Promise<{ default: T }>(() => {});
+        }
+      }
+      throw error;
+    }
+  });
+}
+
+class RouteErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Route render error:", error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-background px-6">
+          <div className="max-w-md w-full rounded-3xl border border-border bg-card p-8 text-center shadow-soft space-y-4">
+            <h1 className="font-display text-2xl font-bold text-foreground">Page failed to load</h1>
+            <p className="text-sm text-muted-foreground">
+              A new version of EduProff may have been deployed. Reload the page to load the latest assets.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="inline-flex items-center justify-center rounded-full bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity"
+            >
+              Reload Page
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const Auth = lazyWithRetry(() => import("./pages/Auth"));
+const Student = lazyWithRetry(() => import("./pages/Student"));
+const Verify = lazyWithRetry(() => import("./pages/Verify"));
+const GenerateCV = lazyWithRetry(() => import("./pages/GenerateCV"));
+const UploadSuccess = lazyWithRetry(() => import("./pages/UploadSuccess"));
+const UploadFailed = lazyWithRetry(() => import("./pages/UploadFailed"));
+const Support = lazyWithRetry(() => import("./pages/Support"));
+const PublicVerify = lazyWithRetry(() => import("./pages/PublicVerify"));
+const HowItWorks = lazyWithRetry(() => import("./pages/HowItWorks"));
+const Demo = lazyWithRetry(() => import("./pages/Demo"));
+const About = lazyWithRetry(() => import("./pages/About"));
+const Privacy = lazyWithRetry(() => import("./pages/Privacy"));
+const Terms = lazyWithRetry(() => import("./pages/Terms"));
+const NotFound = lazyWithRetry(() => import("./pages/NotFound"));
+const InstitutionDashboard = lazyWithRetry(() => import("./pages/institution/InstitutionDashboard"));
+const InstitutionOverview = lazyWithRetry(() => import("./pages/institution/InstitutionOverview"));
+const IssueCertificate = lazyWithRetry(() => import("./pages/institution/IssueCertificate"));
+const IssuedCertificates = lazyWithRetry(() => import("./pages/institution/IssuedCertificates"));
+const VerificationLogs = lazyWithRetry(() => import("./pages/institution/VerificationLogs"));
+const InstitutionAnalytics = lazyWithRetry(() => import("./pages/institution/InstitutionAnalytics"));
+const RecruiterDashboard = lazyWithRetry(() => import("./pages/recruiter/RecruiterDashboard"));
+const RecruiterOverview = lazyWithRetry(() => import("./pages/recruiter/RecruiterOverview"));
+const RecruiterStudents = lazyWithRetry(() => import("./pages/recruiter/RecruiterStudents"));
+const RecruiterShortlist = lazyWithRetry(() => import("./pages/recruiter/RecruiterShortlist"));
 
 const queryClient = new QueryClient();
 
@@ -52,8 +125,9 @@ const App = () => (
       <ScrollProgressBar />
       <BrowserRouter>
         <AuthProvider>
-          <Suspense fallback={<RouteFallback />}>
-            <Routes>
+          <RouteErrorBoundary>
+            <Suspense fallback={<RouteFallback />}>
+              <Routes>
               <Route path="/" element={<Index />} />
               <Route path="/auth" element={<Auth />} />
               <Route path="/login" element={<Auth />} />
@@ -138,6 +212,7 @@ const App = () => (
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
+          </RouteErrorBoundary>
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>
