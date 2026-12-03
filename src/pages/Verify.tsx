@@ -8,17 +8,29 @@ import { Upload, FileCheck, AlertCircle, Loader2, Shield } from "lucide-react";
 import { MotionReveal, AmbientBackground } from "@/components/ui/motion";
 import { useCertificates } from "@/hooks/useCertificates";
 import { useAuth } from "@/hooks/useAuth";
+import { useOcrReader } from "@/hooks/useOcrReader";
+import { OcrTextReaderPanel } from "@/components/ocr/OcrTextReaderPanel";
 import { supabase } from "@/integrations/supabase/client";
 import { verifyCertificateById } from "@/services/certificateVerificationService";
+import type { ParsedCertificateFields } from "@/services/ocrReaderService";
 import { toast } from "sonner";
 
-const ALLOWED_TYPES = ['application/pdf'];
-const ALLOWED_EXTENSIONS = ['pdf'];
+const ALLOWED_TYPES = [
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+];
+const ALLOWED_EXTENSIONS = ["pdf", "png", "jpg", "jpeg", "webp"];
 
 const validateFileType = (file: File): boolean => {
-  const extension = file.name.split('.').pop()?.toLowerCase() || '';
-  if (!ALLOWED_TYPES.includes(file.type) || !ALLOWED_EXTENSIONS.includes(extension)) {
-    toast.error("Only PDF files are accepted.");
+  const extension = file.name.split(".").pop()?.toLowerCase() || "";
+  if (
+    (!file.type || !ALLOWED_TYPES.includes(file.type)) &&
+    !ALLOWED_EXTENSIONS.includes(extension)
+  ) {
+    toast.error("Please upload a PDF or image file (PNG, JPG, WEBP).");
     return false;
   }
   return true;
@@ -34,11 +46,38 @@ const Verify = () => {
   const [title, setTitle] = useState("");
   const [issuer, setIssuer] = useState("");
   const [certificateCode, setCertificateCode] = useState("");
+  const ocr = useOcrReader();
 
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
   const MAX_TITLE_LENGTH = 200;
   const MAX_ISSUER_LENGTH = 200;
   const MAX_CODE_LENGTH = 100;
+
+  const applyExtractedFields = (fields: ParsedCertificateFields, overwrite = false) => {
+    if (fields.title && (overwrite || !title.trim())) {
+      setTitle(fields.title.slice(0, MAX_TITLE_LENGTH));
+    }
+    if (fields.issuer && (overwrite || !issuer.trim())) {
+      setIssuer(fields.issuer.slice(0, MAX_ISSUER_LENGTH));
+    }
+    if (fields.certificateCode && (overwrite || !certificateCode.trim())) {
+      setCertificateCode(fields.certificateCode.slice(0, MAX_CODE_LENGTH));
+    }
+  };
+
+  const processSelectedFile = async (selectedFile: File) => {
+    if (!validateFileType(selectedFile)) return;
+    if (selectedFile.size > MAX_FILE_SIZE) {
+      toast.error("File must be less than 10MB");
+      return;
+    }
+    setFile(selectedFile);
+    const ocrResult = await ocr.scanFile(selectedFile);
+    if (ocrResult?.text) {
+      applyExtractedFields(ocrResult.extractedFields, false);
+      toast.success("OCR text extracted from certificate");
+    }
+  };
 
   const handleDragOver = (e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); };
   const handleDragLeave = () => { setIsDragging(false); };
@@ -47,12 +86,12 @@ const Verify = () => {
     e.preventDefault();
     setIsDragging(false);
     const droppedFile = e.dataTransfer.files[0];
-    if (droppedFile && validateFileType(droppedFile)) setFile(droppedFile);
+    if (droppedFile) void processSelectedFile(droppedFile);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
-    if (selectedFile && validateFileType(selectedFile)) setFile(selectedFile);
+    if (selectedFile) void processSelectedFile(selectedFile);
   };
 
   const uploadCertificateFile = async (file: File, certificateId: string): Promise<string | null> => {
@@ -192,7 +231,7 @@ const Verify = () => {
             >
               <input
                 type="file"
-                accept=".pdf"
+                accept=".pdf,.png,.jpg,.jpeg,.webp"
                 onChange={handleFileChange}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
               />
@@ -205,7 +244,16 @@ const Verify = () => {
                     <p className="font-medium text-foreground text-sm">{file.name}</p>
                     <p className="text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
                   </div>
-                  <Button variant="ghost" size="sm" className="rounded-full" onClick={(e) => { e.stopPropagation(); setFile(null); }}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="rounded-full"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setFile(null);
+                      ocr.reset();
+                    }}
+                  >
                     Change file
                   </Button>
                 </div>
@@ -215,12 +263,24 @@ const Verify = () => {
                     <Upload className="w-7 h-7 text-primary" />
                   </div>
                   <div>
-                    <p className="font-medium text-foreground text-sm">Drop your certificate PDF here</p>
-                    <p className="text-xs text-muted-foreground">or click to browse (PDF only, max 10MB)</p>
+                    <p className="font-medium text-foreground text-sm">Drop your certificate PDF or image here</p>
+                    <p className="text-xs text-muted-foreground">or click to browse (PDF, PNG, JPG, WEBP — OCR enabled, max 10MB)</p>
                   </div>
                 </div>
               )}
             </div>
+
+            <OcrTextReaderPanel
+              isReading={ocr.isReading}
+              progress={ocr.progress}
+              result={ocr.result}
+              error={ocr.error}
+              onRescan={file ? () => void ocr.scanFile(file) : undefined}
+              onApplyFields={(fields) => {
+                applyExtractedFields(fields, true);
+                toast.success("Certificate fields updated from OCR");
+              }}
+            />
 
             {/* Form */}
             <div className="mt-6 space-y-4">
@@ -250,7 +310,7 @@ const Verify = () => {
               <div className="flex items-start gap-3">
                 <AlertCircle className="w-4 h-4 text-muted-foreground flex-shrink-0 mt-0.5" />
                 <p className="text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">PDF Only.</span> We accept PDF files up to 10MB. Ensure your certificate is in PDF format.
+                  <span className="font-medium text-foreground">OCR Text Reader Active.</span> Upload a PDF or image (PNG, JPG, WEBP) up to 10MB to automatically extract text and certificate details.
                 </p>
               </div>
             </div>

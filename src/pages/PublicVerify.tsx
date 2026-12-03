@@ -1,12 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Layout } from "@/components/layout/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Search, CheckCircle, XCircle, Clock, Shield, Award, Building, Calendar } from "lucide-react";
+import { Search, CheckCircle, XCircle, Clock, Shield, Award, Building, Calendar, ScanText } from "lucide-react";
 import { MotionReveal, AmbientBackground } from "@/components/ui/motion";
+import { OcrTextReaderPanel } from "@/components/ocr/OcrTextReaderPanel";
+import { useOcrReader } from "@/hooks/useOcrReader";
 import { supabase } from "@/integrations/supabase/client";
 import { findLocalIssuedCertificate } from "@/services/certificateVerificationService";
 import { useToast } from "@/hooks/use-toast";
@@ -29,7 +31,20 @@ export default function PublicVerify() {
   const [certificateId, setCertificateId] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<VerificationResult | null>(null);
+  const [ocrFile, setOcrFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const ocr = useOcrReader();
   const { toast } = useToast();
+
+  const handleOcrFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setOcrFile(file);
+    const ocrResult = await ocr.scanFile(file);
+    if (ocrResult?.extractedFields.certificateCode) {
+      setCertificateId(ocrResult.extractedFields.certificateCode);
+    }
+  };
 
   // Auto-verify if ID is in URL
   useEffect(() => {
@@ -189,6 +204,41 @@ export default function PublicVerify() {
                   {isLoading ? "Verifying..." : "Verify"}
                 </Button>
               </div>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/60">
+                <p className="text-xs text-muted-foreground">
+                  Have a certificate PDF or image? Scan it with OCR to extract its text and ID.
+                </p>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp"
+                  onChange={handleOcrFileChange}
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={ocr.isReading}
+                >
+                  <ScanText className="w-4 h-4 mr-1.5" />
+                  {ocr.isReading ? "Scanning..." : "Scan with OCR"}
+                </Button>
+              </div>
+
+              <OcrTextReaderPanel
+                isReading={ocr.isReading}
+                progress={ocr.progress}
+                result={ocr.result}
+                error={ocr.error}
+                onRescan={ocrFile ? () => void ocr.scanFile(ocrFile) : undefined}
+                onApplyFields={(fields) => {
+                  if (fields.certificateCode) {
+                    setCertificateId(fields.certificateCode);
+                  }
+                }}
+              />
             </CardContent>
           </Card>
           </MotionReveal>
