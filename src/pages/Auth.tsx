@@ -1,12 +1,14 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Layout } from "@/components/layout/Layout";
+import { TermsAcceptanceDialog } from "@/components/auth/TermsAcceptanceDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { GraduationCap, Users, Mail, Lock, User, Sparkles, ArrowRight, ArrowLeft, Building2, Check } from "lucide-react";
+import { GraduationCap, Users, Mail, Lock, User, Sparkles, ArrowRight, ArrowLeft, Building2, Check, FileText } from "lucide-react";
 import { MotionReveal, AmbientBackground } from "@/components/ui/motion";
 import { z } from "zod";
 
@@ -20,11 +22,14 @@ type AuthMode = "login" | "signup" | "forgot-password";
 type SelectedRole = "candidate" | "recruiter" | "institution" | null;
 
 const Auth = () => {
-  const [mode, setMode] = useState<AuthMode>("login");
+  const location = useLocation();
+  const [mode, setMode] = useState<AuthMode>(location.pathname === "/signup" ? "signup" : "login");
   const [selectedRole, setSelectedRole] = useState<SelectedRole>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [termsDialogOpen, setTermsDialogOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
@@ -101,6 +106,20 @@ const Auth = () => {
         description: "Choose whether you're a Candidate or Recruiter",
         variant: "destructive",
       });
+      return;
+    }
+
+    if (!recovering && mode === "signup" && !acceptedTerms) {
+      setErrors((prev) => ({
+        ...prev,
+        terms: "Please read and accept all Terms & Conditions to register.",
+      }));
+      toast({
+        title: "Accept Terms & Conditions",
+        description: "Please scroll down and accept all government policy rules before creating an account.",
+        variant: "destructive",
+      });
+      setTermsDialogOpen(true);
       return;
     }
 
@@ -202,6 +221,20 @@ const Auth = () => {
   };
 
   const handleGoogleSignIn = async () => {
+    if (mode === "signup" && !acceptedTerms) {
+      setErrors((prev) => ({
+        ...prev,
+        terms: "Please read and accept all Terms & Conditions to register.",
+      }));
+      toast({
+        title: "Accept Terms & Conditions",
+        description: "Please scroll down and accept all government policy rules before registering.",
+        variant: "destructive",
+      });
+      setTermsDialogOpen(true);
+      return;
+    }
+
     setIsGoogleSubmitting(true);
     try {
       const roleChoice = mode === "signup" && selectedRole ? selectedRole : undefined;
@@ -503,6 +536,55 @@ const Auth = () => {
                       )}
                     </div>
 
+                    {/* Terms & Conditions Acceptance (Signup only) */}
+                    {mode === "signup" && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 rounded-2xl border border-border/80 bg-secondary/40 px-3.5 py-2.5">
+                          <div className="flex items-center gap-2.5">
+                            <Checkbox
+                              id="accept-terms"
+                              checked={acceptedTerms}
+                              onCheckedChange={(checked) => {
+                                if (checked) {
+                                  if (!acceptedTerms) {
+                                    setTermsDialogOpen(true);
+                                  }
+                                } else {
+                                  setAcceptedTerms(false);
+                                }
+                              }}
+                            />
+                            <label
+                              htmlFor="accept-terms"
+                              className="text-xs text-muted-foreground leading-snug cursor-pointer select-none"
+                            >
+                              I agree to the{" "}
+                              <button
+                                type="button"
+                                onClick={() => setTermsDialogOpen(true)}
+                                className="font-semibold text-primary hover:underline"
+                              >
+                                Terms &amp; Conditions
+                              </button>
+                            </label>
+                          </div>
+                          <Button
+                            type="button"
+                            variant={acceptedTerms ? "secondary" : "outline"}
+                            size="sm"
+                            className="h-7 px-2.5 text-[11px] rounded-full flex-shrink-0"
+                            onClick={() => setTermsDialogOpen(true)}
+                          >
+                            <FileText className="w-3 h-3 mr-1" />
+                            {acceptedTerms ? "Accepted" : "Read & Accept"}
+                          </Button>
+                        </div>
+                        {errors.terms && (
+                          <p className="text-xs text-destructive">{errors.terms}</p>
+                        )}
+                      </div>
+                    )}
+
                     {/* Submit Button */}
                     <Button 
                       variant="hero" 
@@ -569,6 +651,7 @@ const Auth = () => {
                         onClick={() => {
                           setMode(mode === "login" ? "signup" : "login");
                           setPassword("");
+                          setAcceptedTerms(false);
                           setErrors({});
                         }}
                         className="text-primary font-medium ml-1 hover:underline"
@@ -584,6 +667,19 @@ const Auth = () => {
           </div>
         </div>
       </section>
+
+      <TermsAcceptanceDialog
+        open={termsDialogOpen}
+        onOpenChange={setTermsDialogOpen}
+        accepted={acceptedTerms}
+        onAccept={() => {
+          setAcceptedTerms(true);
+          setErrors((prev) => {
+            const { terms: _removed, ...rest } = prev;
+            return rest;
+          });
+        }}
+      />
     </Layout>
   );
 };
