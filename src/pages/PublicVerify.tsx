@@ -34,6 +34,7 @@ export default function PublicVerify() {
   const [ocrFile, setOcrFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const ocr = useOcrReader();
+  const isOcrEnabled = import.meta.env.DEV || import.meta.env.VITE_ENABLE_OCR === "true";
   const { toast } = useToast();
 
   const handleOcrFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -204,41 +205,45 @@ export default function PublicVerify() {
                   {isLoading ? "Verifying..." : "Verify"}
                 </Button>
               </div>
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/60">
-                <p className="text-xs text-muted-foreground">
-                  Have a certificate PDF or image? Scan it with OCR to extract its text and ID.
-                </p>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp"
-                  onChange={handleOcrFileChange}
-                  className="hidden"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={ocr.isReading}
-                >
-                  <ScanText className="w-4 h-4 mr-1.5" />
-                  {ocr.isReading ? "Scanning..." : "Scan with OCR"}
-                </Button>
-              </div>
+              {isOcrEnabled && (
+                <>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/60">
+                    <p className="text-xs text-muted-foreground">
+                      Have a certificate PDF or image? Scan it with OCR to extract its text and ID.
+                    </p>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp"
+                      onChange={handleOcrFileChange}
+                      className="hidden"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={ocr.isReading}
+                    >
+                      <ScanText className="w-4 h-4 mr-1.5" />
+                      {ocr.isReading ? "Scanning..." : "Scan with OCR"}
+                    </Button>
+                  </div>
 
-              <OcrTextReaderPanel
-                isReading={ocr.isReading}
-                progress={ocr.progress}
-                result={ocr.result}
-                error={ocr.error}
-                onRescan={ocrFile ? () => void ocr.scanFile(ocrFile) : undefined}
-                onApplyFields={(fields) => {
-                  if (fields.certificateCode) {
-                    setCertificateId(fields.certificateCode);
-                  }
-                }}
-              />
+                  <OcrTextReaderPanel
+                    isReading={ocr.isReading}
+                    progress={ocr.progress}
+                    result={ocr.result}
+                    error={ocr.error}
+                    onRescan={ocrFile ? () => void ocr.scanFile(ocrFile) : undefined}
+                    onApplyFields={(fields) => {
+                      if (fields.certificateCode) {
+                        setCertificateId(fields.certificateCode);
+                      }
+                    }}
+                  />
+                </>
+              )}
             </CardContent>
           </Card>
           </MotionReveal>

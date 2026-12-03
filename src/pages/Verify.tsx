@@ -60,6 +60,7 @@ const Verify = () => {
   const [issuer, setIssuer] = useState("");
   const [certificateCode, setCertificateCode] = useState("");
   const ocr = useOcrReader();
+  const isOcrEnabled = import.meta.env.DEV || import.meta.env.VITE_ENABLE_OCR === "true";
 
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
   const MAX_TITLE_LENGTH = 200;
@@ -85,6 +86,7 @@ const Verify = () => {
       return;
     }
     setFile(selectedFile);
+    if (!isOcrEnabled) return;
     const ocrResult = await ocr.scanFile(selectedFile);
     if (ocrResult?.text) {
       applyExtractedFields(ocrResult.extractedFields, false);
@@ -287,23 +289,27 @@ const Verify = () => {
                   </div>
                   <div>
                     <p className="font-medium text-foreground text-sm">Drop your certificate PDF or image here</p>
-                    <p className="text-xs text-muted-foreground">or click to browse (PDF, PNG, JPG, WEBP, GIF, BMP — OCR enabled, max 10MB)</p>
+                    <p className="text-xs text-muted-foreground">
+                      or click to browse (PDF, PNG, JPG, WEBP, GIF, BMP{isOcrEnabled ? " — OCR enabled" : ""}, max 10MB)
+                    </p>
                   </div>
                 </div>
               )}
             </div>
 
-            <OcrTextReaderPanel
-              isReading={ocr.isReading}
-              progress={ocr.progress}
-              result={ocr.result}
-              error={ocr.error}
-              onRescan={file ? () => void ocr.scanFile(file) : undefined}
-              onApplyFields={(fields) => {
-                applyExtractedFields(fields, true);
-                toast.success("Certificate fields updated from OCR");
-              }}
-            />
+            {isOcrEnabled && (
+              <OcrTextReaderPanel
+                isReading={ocr.isReading}
+                progress={ocr.progress}
+                result={ocr.result}
+                error={ocr.error}
+                onRescan={file ? () => void ocr.scanFile(file) : undefined}
+                onApplyFields={(fields) => {
+                  applyExtractedFields(fields, true);
+                  toast.success("Certificate fields updated from OCR");
+                }}
+              />
+            )}
 
             {/* Form */}
             <div className="mt-6 space-y-4">
@@ -333,7 +339,12 @@ const Verify = () => {
               <div className="flex items-start gap-3">
                 <AlertCircle className="w-4 h-4 text-muted-foreground flex-shrink-0 mt-0.5" />
                 <p className="text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">PDF &amp; Image Upload + OCR Supported.</span> Upload a PDF or image (PNG, JPG, WEBP, GIF, BMP) up to 10MB to automatically extract text and certificate details.
+                  <span className="font-medium text-foreground">
+                    {isOcrEnabled ? "PDF & Image Upload + OCR Supported." : "PDF & Image Upload Supported."}
+                  </span>{" "}
+                  {isOcrEnabled
+                    ? "Upload a PDF or image (PNG, JPG, WEBP, GIF, BMP) up to 10MB to automatically extract text and certificate details."
+                    : "Upload your certificate as a PDF or image (PNG, JPG, WEBP, GIF, BMP) up to 10MB."}
                 </p>
               </div>
             </div>
