@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,8 +21,10 @@ const ALLOWED_TYPES = [
   "image/jpeg",
   "image/jpg",
   "image/webp",
+  "image/gif",
+  "image/bmp",
 ];
-const ALLOWED_EXTENSIONS = ["pdf", "png", "jpg", "jpeg", "webp"];
+const ALLOWED_EXTENSIONS = ["pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp"];
 
 const validateFileType = (file: File): boolean => {
   const extension = file.name.split(".").pop()?.toLowerCase() || "";
@@ -30,7 +32,7 @@ const validateFileType = (file: File): boolean => {
     (!file.type || !ALLOWED_TYPES.includes(file.type)) &&
     !ALLOWED_EXTENSIONS.includes(extension)
   ) {
-    toast.error("Please upload a PDF or image file (PNG, JPG, WEBP).");
+    toast.error("Please upload a PDF or image file (PNG, JPG, WEBP, GIF, BMP).");
     return false;
   }
   return true;
@@ -41,7 +43,18 @@ const Verify = () => {
   const { user } = useAuth();
   const { addCertificate, updateCertificateStatus } = useCertificates();
   const [file, setFile] = useState<File | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+
+  useEffect(() => {
+    if (!file || (!file.type.startsWith("image/") && !/\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name))) {
+      setImagePreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setImagePreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
   const [isVerifying, setIsVerifying] = useState(false);
   const [title, setTitle] = useState("");
   const [issuer, setIssuer] = useState("");
@@ -208,7 +221,7 @@ const Verify = () => {
               Verify Your Certificate
             </h1>
             <p className="text-muted-foreground">
-              Upload your certificate PDF and enter the Certificate ID for instant verification.
+              Upload your certificate PDF or image and enter the Certificate ID for instant verification.
             </p>
           </MotionReveal>
         </div>
@@ -231,15 +244,25 @@ const Verify = () => {
             >
               <input
                 type="file"
-                accept=".pdf,.png,.jpg,.jpeg,.webp"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp"
                 onChange={handleFileChange}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
               />
               {file ? (
                 <div className="space-y-3">
-                  <div className="w-14 h-14 rounded-2xl bg-success/10 flex items-center justify-center mx-auto">
-                    <FileCheck className="w-7 h-7 text-success" />
-                  </div>
+                  {imagePreviewUrl ? (
+                    <div className="mx-auto w-28 h-20 rounded-2xl overflow-hidden border border-border shadow-soft bg-background">
+                      <img
+                        src={imagePreviewUrl}
+                        alt={file.name}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  ) : (
+                    <div className="w-14 h-14 rounded-2xl bg-success/10 flex items-center justify-center mx-auto">
+                      <FileCheck className="w-7 h-7 text-success" />
+                    </div>
+                  )}
                   <div>
                     <p className="font-medium text-foreground text-sm">{file.name}</p>
                     <p className="text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
@@ -264,7 +287,7 @@ const Verify = () => {
                   </div>
                   <div>
                     <p className="font-medium text-foreground text-sm">Drop your certificate PDF or image here</p>
-                    <p className="text-xs text-muted-foreground">or click to browse (PDF, PNG, JPG, WEBP — OCR enabled, max 10MB)</p>
+                    <p className="text-xs text-muted-foreground">or click to browse (PDF, PNG, JPG, WEBP, GIF, BMP — OCR enabled, max 10MB)</p>
                   </div>
                 </div>
               )}
@@ -310,7 +333,7 @@ const Verify = () => {
               <div className="flex items-start gap-3">
                 <AlertCircle className="w-4 h-4 text-muted-foreground flex-shrink-0 mt-0.5" />
                 <p className="text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">OCR Text Reader Active.</span> Upload a PDF or image (PNG, JPG, WEBP) up to 10MB to automatically extract text and certificate details.
+                  <span className="font-medium text-foreground">PDF &amp; Image Upload + OCR Supported.</span> Upload a PDF or image (PNG, JPG, WEBP, GIF, BMP) up to 10MB to automatically extract text and certificate details.
                 </p>
               </div>
             </div>

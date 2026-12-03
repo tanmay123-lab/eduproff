@@ -211,7 +211,7 @@ export default function PublicVerify() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.webp"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp"
                   onChange={handleOcrFileChange}
                   className="hidden"
                 />
