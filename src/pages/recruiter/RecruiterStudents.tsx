@@ -1,54 +1,65 @@
 import { useState, useEffect } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   fetchRecruiterTalentPool,
   getShortlistedIds,
   toggleShortlistId,
-  StudentCandidate,
+  type AuthenticityStatus,
+  type StudentCandidate,
+  type UploadedCertificate,
 } from "@/services/recruiterTalentService";
+import { AuthenticityBadge } from "@/components/recruiter/AuthenticityBadge";
+import { RecruiterCertificateInspector } from "@/components/recruiter/RecruiterCertificateInspector";
 import { toast } from "sonner";
 import { MotionReveal } from "@/components/ui/motion";
 import {
-  Search,
-  Building2,
-  GraduationCap,
-  ShieldCheck,
   Bookmark,
   BookmarkCheck,
-  Mail,
-  CheckCircle2,
   Clock,
-  Sparkles,
+  Eye,
   FileCheck2,
+  Loader2,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
 } from "lucide-react";
 
+interface LedgerRow {
+  student: StudentCandidate;
+  certificate: UploadedCertificate;
+}
+
 const RecruiterStudents = () => {
-  const [candidates, setCandidates] = useState<StudentCandidate[]>([]);
+  const [students, setStudents] = useState<StudentCandidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "verified" | "verifying">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | AuthenticityStatus>("all");
   const [shortlistedIds, setShortlistedIds] = useState<string[]>([]);
-  const [selectedCandidate, setSelectedCandidate] = useState<StudentCandidate | null>(null);
+  const [inspectedStudent, setInspectedStudent] = useState<StudentCandidate | null>(null);
+  const [inspectedCert, setInspectedCert] = useState<UploadedCertificate | null>(null);
 
   useEffect(() => {
-    loadData();
+    void loadData();
     setShortlistedIds(getShortlistedIds());
   }, []);
 
   const loadData = async () => {
     setLoading(true);
-    const data = await fetchRecruiterTalentPool();
-    setCandidates(data);
-    setLoading(false);
+    try {
+      const data = await fetchRecruiterTalentPool();
+      setStudents(data);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleToggleShortlist = (id: string, name: string) => {
@@ -61,297 +72,233 @@ const RecruiterStudents = () => {
     }
   };
 
-  const filtered = candidates.filter((c) => {
-    if (statusFilter === "verified" && c.verificationStatus !== "verified") return false;
-    if (statusFilter === "verifying" && c.verificationStatus !== "verifying") return false;
+  const allRows: LedgerRow[] = students.flatMap((student) =>
+    student.certificates.map((certificate) => ({ student, certificate }))
+  );
+
+  const filteredRows = allRows.filter(({ student, certificate }) => {
+    if (statusFilter !== "all" && certificate.authenticity !== statusFilter) return false;
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       return (
-        c.name.toLowerCase().includes(q) ||
-        c.degree.toLowerCase().includes(q) ||
-        c.institution.toLowerCase().includes(q) ||
-        c.skills.some((s) => s.toLowerCase().includes(q))
+        student.name.toLowerCase().includes(q) ||
+        certificate.title.toLowerCase().includes(q) ||
+        certificate.issuer.toLowerCase().includes(q) ||
+        certificate.certificateId.toLowerCase().includes(q)
       );
     }
     return true;
   });
 
+  const genuineCount = allRows.filter((r) => r.certificate.authenticity === "genuine").length;
+  const notGenuineCount = allRows.filter((r) => r.certificate.authenticity === "not_genuine").length;
+  const pendingCount = allRows.filter((r) => r.certificate.authenticity === "pending").length;
+
   return (
-    <div className="space-y-8 max-w-7xl mx-auto">
-      {/* Header */}
+    <div className="space-y-6">
       <MotionReveal variant="up">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold uppercase tracking-wider mb-2">
-          <GraduationCap className="w-3.5 h-3.5" />
-          Student Candidate Directory
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold uppercase tracking-wider mb-2">
+              <FileCheck2 className="w-3.5 h-3.5" />
+              Certificate Authenticity Ledger
+            </div>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-foreground">
+              Student Uploaded Certificates
+            </h2>
+            <p className="text-muted-foreground text-sm mt-1">
+              Side-by-side ledger of student names, uploaded certificates, and authenticity results (Genuine or Not Genuine).
+            </p>
+          </div>
         </div>
-        <h1 className="font-display text-3xl font-bold text-foreground">
-          Verified Students & Candidates
-        </h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          Browse students who have verified or are currently validating credentials in the EduProof portal.
-        </p>
       </MotionReveal>
 
       {/* Search & Filter Toolbar */}
-      <MotionReveal variant="up" delay={80} className="bg-card rounded-3xl p-6 shadow-soft border border-border/50 flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between">
-        <div className="relative flex-1 max-w-md">
+      <div className="bg-card rounded-3xl p-5 shadow-soft border border-border/50 flex flex-col lg:flex-row gap-4 items-stretch lg:items-center justify-between">
+        <div className="relative flex-1 max-w-lg">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by student name, college, degree, or skill..."
+            placeholder="Search student name, certificate title, issuer, or ID..."
             className="pl-11 h-11 rounded-full border-border/60"
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
             onClick={() => setStatusFilter("all")}
             className={`px-4 py-2 rounded-full text-xs font-semibold transition-all ${
               statusFilter === "all"
-                ? "bg-primary text-primary-foreground shadow"
+                ? "bg-primary text-primary-foreground shadow-sm"
                 : "bg-secondary text-muted-foreground hover:text-foreground"
             }`}
           >
-            All Candidates ({candidates.length})
+            All ({allRows.length})
           </button>
           <button
-            onClick={() => setStatusFilter("verified")}
-            className={`px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all ${
-              statusFilter === "verified"
-                ? "bg-success text-success-foreground shadow"
+            type="button"
+            onClick={() => setStatusFilter("genuine")}
+            className={`px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
+              statusFilter === "genuine"
+                ? "bg-success text-success-foreground shadow-sm"
                 : "bg-secondary text-muted-foreground hover:text-foreground"
             }`}
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            Verified ({candidates.filter((c) => c.verificationStatus === "verified").length})
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Genuine ({genuineCount})
           </button>
           <button
-            onClick={() => setStatusFilter("verifying")}
-            className={`px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all ${
-              statusFilter === "verifying"
-                ? "bg-amber-500 text-white shadow"
+            type="button"
+            onClick={() => setStatusFilter("not_genuine")}
+            className={`px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
+              statusFilter === "not_genuine"
+                ? "bg-destructive text-destructive-foreground shadow-sm"
+                : "bg-secondary text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5" />
+            Not Genuine ({notGenuineCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter("pending")}
+            className={`px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
+              statusFilter === "pending"
+                ? "bg-warning text-warning-foreground shadow-sm"
                 : "bg-secondary text-muted-foreground hover:text-foreground"
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            In Verification ({candidates.filter((c) => c.verificationStatus === "verifying").length})
+            Pending ({pendingCount})
           </button>
         </div>
-      </MotionReveal>
-
-      {/* Grid of Student Cards */}
-      <div className="grid md:grid-cols-2 gap-6">
-        {filtered.map((candidate, index) => {
-          const isShortlisted = shortlistedIds.includes(candidate.id);
-          const isVerified = candidate.verificationStatus === "verified";
-
-          return (
-            <div
-              key={candidate.id}
-              style={{ animationDelay: `${Math.min(index * 70, 350)}ms` }}
-              className="animate-fade-in-up bg-card rounded-3xl p-6 shadow-soft border border-border/50 flex flex-col justify-between hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group"
-            >
-              <div className="space-y-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl gradient-hero text-primary-foreground flex items-center justify-center font-bold text-base shadow-sm">
-                      {candidate.avatarInitials}
-                    </div>
-                    <div>
-                      <h3 className="font-display font-bold text-foreground text-lg group-hover:text-primary transition-colors">
-                        {candidate.name}
-                      </h3>
-                      <p className="text-xs text-muted-foreground flex items-center gap-1">
-                        <Mail className="w-3 h-3 text-muted-foreground" />
-                        {candidate.email}
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => handleToggleShortlist(candidate.id, candidate.name)}
-                    className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${
-                      isShortlisted
-                        ? "bg-primary text-primary-foreground shadow-md scale-105"
-                        : "bg-muted text-muted-foreground hover:text-primary hover:bg-primary/10"
-                    }`}
-                  >
-                    {isShortlisted ? (
-                      <BookmarkCheck className="w-4 h-4" />
-                    ) : (
-                      <Bookmark className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-
-                <div className="bg-secondary/40 rounded-2xl p-4 border border-border/40 space-y-1.5">
-                  <div className="flex items-center gap-2 text-foreground font-semibold text-sm">
-                    <GraduationCap className="w-4 h-4 text-primary flex-shrink-0" />
-                    <span>{candidate.degree}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-muted-foreground text-xs">
-                    <Building2 className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
-                    <span>{candidate.institution}</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {isVerified ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-success/15 text-success border border-success/20">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Verified
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-600 border border-amber-500/20">
-                      <Clock className="w-3.5 h-3.5" />
-                      Verifying
-                    </span>
-                  )}
-
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary">
-                    <Sparkles className="w-3 h-3" />
-                    {candidate.trustScore}% Trust
-                  </span>
-
-                  <span className="text-xs text-muted-foreground bg-muted px-2.5 py-1 rounded-full">
-                    CGPA: {candidate.cgpa}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {candidate.skills.map((skill) => (
-                    <span
-                      key={skill}
-                      className="text-[11px] font-medium bg-muted text-foreground/80 px-2.5 py-0.5 rounded-full"
-                    >
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pt-6 mt-6 border-t border-border/40 flex items-center gap-3">
-                <Button
-                  variant="hero"
-                  size="sm"
-                  className="flex-1 rounded-full text-xs font-semibold"
-                  onClick={() => setSelectedCandidate(candidate)}
-                >
-                  <FileCheck2 className="w-3.5 h-3.5 mr-1.5" />
-                  View Credentials
-                </Button>
-                {candidate.email && (
-  <Button
-                    variant="outline"
-                    size="sm"
-                    className="rounded-full text-xs"
-                    asChild
-                  >
-                    <a href={`mailto:${candidate.email}?subject=EduProof Recruiter Connect`}>
-                      <Mail className="w-3.5 h-3.5 mr-1" />
-                      Contact
-                    </a>
-                  </Button>
-                )}
-              </div>
-            </div>
-          );
-        })}
       </div>
 
-      {/* Dialog */}
-      <Dialog open={!!selectedCandidate} onOpenChange={() => setSelectedCandidate(null)}>
-        <DialogContent className="max-w-2xl rounded-3xl p-6 sm:p-8">
-          {selectedCandidate && (
-            <div className="space-y-6">
-              <DialogHeader>
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-12 h-12 rounded-2xl gradient-hero text-primary-foreground flex items-center justify-center font-bold text-lg">
-                    {selectedCandidate.avatarInitials}
-                  </div>
-                  <div>
-                    <DialogTitle className="text-xl font-bold text-foreground">
-                      {selectedCandidate.name}
-                    </DialogTitle>
-                    <DialogDescription className="text-xs text-muted-foreground">
-                      {selectedCandidate.email && `${selectedCandidate.email} • `}{selectedCandidate.verifiedDate}
-                    </DialogDescription>
-                  </div>
-                </div>
-              </DialogHeader>
+      {/* Ledger Table */}
+      {loading ? (
+        <div className="bg-card rounded-3xl p-16 text-center border border-border/50 shadow-soft">
+          <Loader2 className="w-8 h-8 animate-spin text-primary mx-auto" />
+        </div>
+      ) : filteredRows.length === 0 ? (
+        <div className="bg-card rounded-3xl p-12 text-center border border-border/50 shadow-soft space-y-3">
+          <h3 className="font-display text-lg font-semibold text-foreground">
+            No matching certificate records
+          </h3>
+          <p className="text-sm text-muted-foreground">
+            Adjust your search query or authenticity filter.
+          </p>
+        </div>
+      ) : (
+        <div className="bg-card rounded-3xl shadow-soft border border-border/60 overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Student Name</TableHead>
+                <TableHead>Uploaded Certificate</TableHead>
+                <TableHead>Issuing Authority</TableHead>
+                <TableHead>Certificate ID</TableHead>
+                <TableHead>Authenticity</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredRows.map(({ student, certificate }) => {
+                const isShortlisted = shortlistedIds.includes(student.id);
+                return (
+                  <TableRow key={`${student.id}-${certificate.id}`}>
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-xl gradient-hero text-primary-foreground flex items-center justify-center text-xs font-bold flex-shrink-0">
+                          {student.avatarInitials}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-foreground text-sm truncate">
+                            {student.name}
+                          </p>
+                          {student.email && (
+                            <p className="text-xs text-muted-foreground truncate">
+                              {student.email}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <p className="font-medium text-foreground text-sm">{certificate.title}</p>
+                      <p className="text-xs text-muted-foreground line-clamp-1">
+                        {certificate.certificateUrl ? "File attached" : "Credential record"}
+                      </p>
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {certificate.issuer}
+                    </TableCell>
+                    <TableCell>
+                      <code className="px-2 py-0.5 rounded bg-primary/10 text-primary text-xs font-mono">
+                        {certificate.certificateId}
+                      </code>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <AuthenticityBadge status={certificate.authenticity} />
+                        <span className="text-xs text-muted-foreground font-medium">
+                          {certificate.trustScore}%
+                        </span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="inline-flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="rounded-full h-8 text-xs"
+                          onClick={() => {
+                            setInspectedStudent(student);
+                            setInspectedCert(certificate);
+                          }}
+                        >
+                          <Eye className="w-3.5 h-3.5 mr-1" />
+                          View
+                        </Button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleShortlist(student.id, student.name)}
+                          aria-label={isShortlisted ? "Remove from shortlist" : "Shortlist student"}
+                          className={`w-8 h-8 rounded-full inline-flex items-center justify-center transition-colors ${
+                            isShortlisted
+                              ? "bg-primary text-primary-foreground"
+                              : "bg-muted text-muted-foreground hover:text-primary"
+                          }`}
+                        >
+                          {isShortlisted ? (
+                            <BookmarkCheck className="w-4 h-4" />
+                          ) : (
+                            <Bookmark className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
 
-              <div className="bg-primary/5 rounded-3xl p-5 border border-primary/20 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-                    Certificate Details
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-primary/10 text-primary font-bold">
-                    {selectedCandidate.certificateId}
-                  </span>
-                </div>
-                <h4 className="font-display font-bold text-foreground text-base">
-                  {selectedCandidate.certificateTitle}
-                </h4>
-                <div className="grid sm:grid-cols-2 gap-3 text-xs text-muted-foreground">
-                  <div>
-                    <span className="font-semibold text-foreground block">Issuing Institution:</span>
-                    {selectedCandidate.institution}
-                  </div>
-                  <div>
-                    <span className="font-semibold text-foreground block">Issue Date:</span>
-                    {selectedCandidate.issueDate}
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <h4 className="font-display font-semibold text-foreground text-sm flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-primary" />
-                  Verification & Cryptographic Checks
-                </h4>
-                <div className="space-y-2">
-                  {selectedCandidate.checksPassed.map((check, index) => (
-                    <div
-                      key={index}
-                      className="p-3 rounded-2xl bg-muted/40 border border-border/50 text-xs flex items-center gap-2 text-foreground"
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-success flex-shrink-0" />
-                      <span>{check}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <Button
-                  variant="outline"
-                  className="rounded-full"
-                  onClick={() => setSelectedCandidate(null)}
-                >
-                  Close
-                </Button>
-                {selectedCandidate.email && (
-  <Button
-                    variant="hero"
-                    className="rounded-full"
-                    asChild
-                  >
-                    <a href={`mailto:${selectedCandidate.email}?subject=EduProof Recruiter Connect`}>
-                      <Mail className="w-4 h-4 mr-2" />
-                      Contact Candidate
-                    </a>
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <RecruiterCertificateInspector
+        student={inspectedStudent}
+        certificate={inspectedCert}
+        onClose={() => {
+          setInspectedStudent(null);
+          setInspectedCert(null);
+        }}
+        onSelectCertificate={(cert) => setInspectedCert(cert)}
+      />
     </div>
   );
 };
 
 export default RecruiterStudents;
-

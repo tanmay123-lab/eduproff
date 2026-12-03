@@ -58,7 +58,7 @@ export default function PublicVerify() {
 
   const handleVerifyById = async (id: string) => {
     if (!id.trim()) return;
-    
+
     setIsLoading(true);
     setResult(null);
 
@@ -179,82 +179,81 @@ export default function PublicVerify() {
           {/* Search Card */}
           <MotionReveal variant="scale" delay={100}>
             <Card className="mb-6 shadow-lg">
-            <CardHeader>
-              <CardTitle className="text-lg">Certificate Lookup</CardTitle>
-              <CardDescription>
-                Enter the unique certificate ID provided by the certificate holder
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex gap-3">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    placeholder="e.g., 550e8400-e29b-41d4-a716-446655440000"
-                    value={certificateId}
-                    onChange={(e) => setCertificateId(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && handleVerify()}
-                    className="pl-10"
-                  />
-                </div>
-                <Button 
-                  onClick={handleVerify} 
-                  disabled={isLoading}
-                  className="gradient-hero text-primary-foreground shadow-glow-primary"
-                >
-                  {isLoading ? "Verifying..." : "Verify"}
-                </Button>
-              </div>
-              {isOcrEnabled && (
-                <>
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/60">
-                    <p className="text-xs text-muted-foreground">
-                      Have a certificate PDF or image? Scan it with OCR to extract its text and ID.
-                    </p>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp"
-                      onChange={handleOcrFileChange}
-                      className="hidden"
+              <CardHeader>
+                <CardTitle className="text-lg">Certificate Lookup</CardTitle>
+                <CardDescription>
+                  Enter the unique certificate ID provided by the certificate holder
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="flex gap-3">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                    <Input
+                      placeholder="e.g., 550e8400-e29b-41d4-a716-446655440000"
+                      value={certificateId}
+                      onChange={(e) => setCertificateId(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleVerify()}
+                      className="pl-10"
                     />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={ocr.isReading}
-                    >
-                      <ScanText className="w-4 h-4 mr-1.5" />
-                      {ocr.isReading ? "Scanning..." : "Scan with OCR"}
-                    </Button>
                   </div>
+                  <Button
+                    onClick={handleVerify}
+                    disabled={isLoading}
+                    className="gradient-hero text-primary-foreground shadow-glow-primary"
+                  >
+                    {isLoading ? "Verifying..." : "Verify"}
+                  </Button>
+                </div>
+                {isOcrEnabled && (
+                  <>
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/60">
+                      <p className="text-xs text-muted-foreground">
+                        Have a certificate PDF or image? Scan it with OCR to extract its text and ID.
+                      </p>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp"
+                        onChange={handleOcrFileChange}
+                        className="hidden"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={ocr.isReading}
+                      >
+                        <ScanText className="w-4 h-4 mr-1.5" />
+                        {ocr.isReading ? "Scanning..." : "Scan with OCR"}
+                      </Button>
+                    </div>
 
-                  <OcrTextReaderPanel
-                    isReading={ocr.isReading}
-                    progress={ocr.progress}
-                    result={ocr.result}
-                    error={ocr.error}
-                    onRescan={ocrFile ? () => void ocr.scanFile(ocrFile) : undefined}
-                    onApplyFields={(fields) => {
-                      if (fields.certificateCode) {
-                        setCertificateId(fields.certificateCode);
-                      }
-                    }}
-                  />
-                </>
-              )}
-            </CardContent>
-          </Card>
+                    <OcrTextReaderPanel
+                      isReading={ocr.isReading}
+                      progress={ocr.progress}
+                      result={ocr.result}
+                      error={ocr.error}
+                      onRescan={ocrFile ? () => void ocr.scanFile(ocrFile) : undefined}
+                      onApplyFields={(fields) => {
+                        if (fields.certificateCode) {
+                          setCertificateId(fields.certificateCode);
+                        }
+                      }}
+                    />
+                  </>
+                )}
+              </CardContent>
+            </Card>
           </MotionReveal>
 
           {/* Results */}
           {result && (
-            <Card className={`shadow-lg transition-all duration-300 animate-fade-in-up ${
-              result.found && result.certificate 
+            <Card className={`shadow-lg transition-all duration-300 animate-fade-in-up ${result.found && result.certificate
                 ? getStatusConfig(result.certificate.status).bgColor + " " + getStatusConfig(result.certificate.status).borderColor
                 : "bg-muted/50"
-            }`}>
+              }`}>
               <CardContent className="pt-6">
                 {result.found && result.certificate ? (
                   <div className="space-y-6">
@@ -270,11 +269,11 @@ export default function PublicVerify() {
                               {config.label}
                             </Badge>
                             <p className="text-sm text-muted-foreground">
-                              {result.certificate.status === "verified" 
+                              {result.certificate.status === "verified"
                                 ? "This certificate has been verified by EduProof"
                                 : result.certificate.status === "failed"
-                                ? "This certificate could not be verified"
-                                : "This certificate is awaiting verification"
+                                  ? "This certificate could not be verified"
+                                  : "This certificate is awaiting verification"
                               }
                             </p>
                           </div>

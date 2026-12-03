@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +37,7 @@ const Auth = () => {
   const { user, role, loading, recovering, signUp, signIn, signInWithGoogle, signOut } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
+  const hasRedirectedRef = useRef(false);
 
   // Surface OAuth callback errors returned in URL query/hash
   useEffect(() => {
@@ -55,15 +56,14 @@ const Auth = () => {
 
   // Redirect if already logged in
   useEffect(() => {
-    if (user && role && !loading && !recovering && !isSubmitting) {
-      if (role === "recruiter") {
-        navigate("/recruiter", { replace: true });
-      } else if (role === "institution") {
-        navigate("/institution", { replace: true });
-      } else {
-        navigate("/student", { replace: true });
-      }
+    if (!user || !role || loading || recovering || isSubmitting) {
+      hasRedirectedRef.current = false;
+      return;
     }
+    if (hasRedirectedRef.current) return;
+    hasRedirectedRef.current = true;
+    const target = role === "recruiter" ? "/recruiter" : role === "institution" ? "/institution" : "/student";
+    navigate(target, { replace: true });
   }, [user, role, loading, recovering, navigate, isSubmitting]);
 
   const validateForm = () => {

@@ -48,7 +48,7 @@ const IssuedCertificates = () => {
       }
     };
     fetchCerts();
-  }, [user]);
+  }, [user?.id]);
 
   const filtered = certs.filter(c => {
     const q = search.toLowerCase();

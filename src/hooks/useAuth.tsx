@@ -88,6 +88,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     }
 
+    const loadingFallbackTimer = setTimeout(() => {
+      setLoading(false);
+    }, 3000);
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, currentSession) => {
       if (event === "PASSWORD_RECOVERY") setRecovering(true);
       if (!currentSession) setRecovering(false);
@@ -128,6 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       revision++;
       clearTimeout(pending);
+      clearTimeout(loadingFallbackTimer);
       subscription.unsubscribe();
     };
   }, []);

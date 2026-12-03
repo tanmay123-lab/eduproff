@@ -32,6 +32,8 @@ const candidateLinks = [
 const recruiterLinks = [
   { href: "/", label: "Home" },
   { href: "/recruiter", label: "Dashboard" },
+  { href: "/recruiter/students", label: "Student Ledger" },
+  { href: "/recruiter/shortlist", label: "Shortlisted" },
   { href: "/how-it-works", label: "How It Works" },
 ];
 

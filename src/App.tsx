@@ -8,8 +8,15 @@ import { AuthProvider } from "@/hooks/useAuth";
 import { ScrollProgressBar } from "@/components/ui/motion";
 
 import { ProtectedRoute } from "@/components/ProtectedRoute";
-import Index from "./pages/Index";
+import { HomeRoute } from "@/components/HomeRoute";
+import About from "./pages/About";
 import Careers from "./pages/Careers";
+import HowItWorks from "./pages/HowItWorks";
+import Demo from "./pages/Demo";
+import Support from "./pages/Support";
+import Privacy from "./pages/Privacy";
+import Terms from "./pages/Terms";
+import NotFound from "./pages/NotFound";
 
 const CHUNK_RELOAD_KEY = "eduproof_chunk_reload_attempted";
 
@@ -90,14 +97,7 @@ const Verify = lazyWithRetry(() => import("./pages/Verify"));
 const GenerateCV = lazyWithRetry(() => import("./pages/GenerateCV"));
 const UploadSuccess = lazyWithRetry(() => import("./pages/UploadSuccess"));
 const UploadFailed = lazyWithRetry(() => import("./pages/UploadFailed"));
-const Support = lazyWithRetry(() => import("./pages/Support"));
 const PublicVerify = lazyWithRetry(() => import("./pages/PublicVerify"));
-const HowItWorks = lazyWithRetry(() => import("./pages/HowItWorks"));
-const Demo = lazyWithRetry(() => import("./pages/Demo"));
-const About = lazyWithRetry(() => import("./pages/About"));
-const Privacy = lazyWithRetry(() => import("./pages/Privacy"));
-const Terms = lazyWithRetry(() => import("./pages/Terms"));
-const NotFound = lazyWithRetry(() => import("./pages/NotFound"));
 const InstitutionDashboard = lazyWithRetry(() => import("./pages/institution/InstitutionDashboard"));
 const InstitutionOverview = lazyWithRetry(() => import("./pages/institution/InstitutionOverview"));
 const IssueCertificate = lazyWithRetry(() => import("./pages/institution/IssueCertificate"));
@@ -128,7 +128,7 @@ const App = () => (
           <RouteErrorBoundary>
             <Suspense fallback={<RouteFallback />}>
               <Routes>
-              <Route path="/" element={<Index />} />
+              <Route path="/" element={<HomeRoute />} />
               <Route path="/auth" element={<Auth />} />
               <Route path="/login" element={<Auth />} />
               <Route path="/signup" element={<Auth />} />

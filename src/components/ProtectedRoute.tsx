@@ -1,5 +1,6 @@
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { getDashboardPath } from "@/lib/routes";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -24,14 +25,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
   if (allowedRoles?.length && !role) return <Navigate to="/auth" replace />;
 
   if (allowedRoles && role && !allowedRoles.includes(role)) {
-    // Redirect to appropriate dashboard based on role
-    if (role === "candidate") {
-      return <Navigate to="/student" replace />;
-    } else if (role === "recruiter") {
-      return <Navigate to="/recruiter" replace />;
-    } else if (role === "institution") {
-      return <Navigate to="/institution" replace />;
-    }
+    return <Navigate to={getDashboardPath(role)} replace />;
   }
 
   return <>{children}</>;

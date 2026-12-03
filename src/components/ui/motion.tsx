@@ -51,7 +51,12 @@ export function MotionReveal({
     const el = ref.current;
     if (!el || isVisible) return;
 
-    if (typeof IntersectionObserver === "undefined") {
+    const isInOrAboveViewport = () => {
+      const rect = el.getBoundingClientRect();
+      return rect.top <= (window.innerHeight || 900) + 80;
+    };
+
+    if (isInOrAboveViewport() || typeof IntersectionObserver === "undefined") {
       setIsVisible(true);
       return;
     }
@@ -59,7 +64,7 @@ export function MotionReveal({
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          if (entry.isIntersecting) {
+          if (entry.isIntersecting || isInOrAboveViewport()) {
             setIsVisible(true);
             if (once) observer.unobserve(entry.target);
           } else if (!once) {
@@ -68,13 +73,35 @@ export function MotionReveal({
         });
       },
       {
-        threshold: 0.05,
-        rootMargin: "0px 0px -24px 0px",
+        threshold: 0.01,
+        rootMargin: "0px 0px 40px 0px",
       }
     );
 
     observer.observe(el);
-    return () => observer.disconnect();
+
+    const onScrollOrResize = () => {
+      if (isInOrAboveViewport()) {
+        setIsVisible(true);
+        if (once) observer.disconnect();
+      }
+    };
+    window.addEventListener("scroll", onScrollOrResize, { passive: true });
+    window.addEventListener("resize", onScrollOrResize, { passive: true });
+
+    // Safety fallback so content in view never stays stuck at opacity: 0 during route transitions.
+    const safetyTimer = setTimeout(() => {
+      if (isInOrAboveViewport()) {
+        setIsVisible(true);
+      }
+    }, 350);
+
+    return () => {
+      clearTimeout(safetyTimer);
+      window.removeEventListener("scroll", onScrollOrResize);
+      window.removeEventListener("resize", onScrollOrResize);
+      observer.disconnect();
+    };
   }, [once, isVisible]);
 
   return (
@@ -153,8 +180,8 @@ export function AnimatedCounter({
     const startTime = performance.now();
 
     const tick = (now: number) => {
-      const elapsed = now - startTime;
-      const progress = Math.min(elapsed / duration, 1);
+      const elapsed = Math.max(0, now - startTime);
+      const progress = duration > 0 ? Math.min(elapsed / duration, 1) : 1;
       const eased = 1 - Math.pow(1 - progress, 3);
       setDisplayValue(value * eased);
 
