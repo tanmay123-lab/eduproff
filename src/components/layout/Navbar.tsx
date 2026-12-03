@@ -18,6 +18,7 @@ const publicLinks = [
   { href: "/how-it-works", label: "How It Works" },
   { href: "/demo", label: "Demo" },
   { href: "/about", label: "About" },
+  { href: "/careers", label: "Careers" },
   { href: "/support", label: "Contact" },
 ];
 
