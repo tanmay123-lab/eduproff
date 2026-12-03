@@ -44,7 +44,7 @@ const Student = () => {
 
       if (error) {
         const msg = error.message?.toLowerCase() || "";
-        if (msg.includes("fetch") || msg.includes("network")) {
+        if (msg.includes("fetch") || msg.includes("load failed") || msg.includes("network")) {
           toast.error("Unable to reach Supabase backend to send the verification email.");
         } else {
           toast.error(error.message || "Failed to send verification email");

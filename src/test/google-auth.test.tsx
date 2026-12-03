@@ -76,6 +76,26 @@ describe("signInWithGoogle", () => {
     expect(mockSignInWithOAuth).not.toHaveBeenCalled();
   });
 
+  it("falls back to an offline demo Google session on Safari Load failed errors", async () => {
+    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError("Load failed"));
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <GoogleAuthHarness />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByText("Google Sign In"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("user-email")).toHaveTextContent("demo.google@eduproof.app");
+      expect(screen.getByTestId("user-role")).toHaveTextContent("candidate");
+    });
+    expect(mockSignInWithOAuth).not.toHaveBeenCalled();
+  });
+
   it("marks restored offline demo sessions without email_confirmed_at as verified", async () => {
     localStorage.setItem(
       "eduproof_active_session",

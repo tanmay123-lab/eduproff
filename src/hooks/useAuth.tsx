@@ -49,8 +49,11 @@ function isNetworkOrUnavailableError(error: unknown): boolean {
       ? (error as { status: number }).status
       : null;
   return (
+    error instanceof TypeError ||
     msg.includes("fetch") ||
+    msg.includes("load failed") ||
     msg.includes("network") ||
+    msg.includes("enotfound") ||
     msg.includes("abort") ||
     msg.includes("timeout") ||
     status === 0

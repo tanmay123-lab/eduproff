@@ -141,7 +141,7 @@ const Auth = () => {
               variant: "destructive",
             });
             setMode("login");
-          } else if (msg.includes("fetch") || msg.includes("network") || status === 0) {
+          } else if (msg.includes("fetch") || msg.includes("load failed") || msg.includes("network") || status === 0) {
             toast({
               title: "Database Connection Error",
               description: "Unable to reach Supabase backend. Please check your Supabase dashboard to verify your project is unpaused and active.",
@@ -179,7 +179,7 @@ const Auth = () => {
             : null;
 
           let desc = "Check your credentials and try again.";
-          if (msg.includes("fetch") || msg.includes("network") || status === 0) {
+          if (msg.includes("fetch") || msg.includes("load failed") || msg.includes("network") || status === 0) {
             desc = "Unable to reach Supabase backend. Please verify your Supabase project is active and unpaused.";
           } else if (!error && !loggedRole) {
             desc = "Your account role could not be loaded. Please try again.";
