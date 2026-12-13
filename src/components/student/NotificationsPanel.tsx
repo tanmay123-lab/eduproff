@@ -18,11 +18,22 @@ export const NotificationsPanel = ({ certificates }: NotificationsPanelProps) =>
         message: `Your ${cert.title} certificate was verified successfully! ✅`,
         time: timeAgo,
       };
-    } else if (cert.verification_status === "failed") {
+    } else if (
+      cert.verification_status === "failed" ||
+      cert.verification_status === "invalid" ||
+      cert.verification_status === "revoked"
+    ) {
       return {
         id: cert.id,
         type: "error" as const,
-        message: `Verification failed for ${cert.title}. Please try again. ❌`,
+        message: `Verification failed or revoked for ${cert.title}. ❌`,
+        time: timeAgo,
+      };
+    } else if (cert.verification_status === "inconclusive") {
+      return {
+        id: cert.id,
+        type: "pending" as const,
+        message: `${cert.title} verification was inconclusive. ⚠️`,
         time: timeAgo,
       };
     } else {

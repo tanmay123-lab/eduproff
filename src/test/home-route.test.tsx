@@ -93,4 +93,17 @@ describe("HomeRoute", () => {
     expect(screen.queryByText("Public Landing Page")).not.toBeInTheDocument();
     expect(container.querySelector(".animate-spin")).toBeInTheDocument();
   });
+
+  it("renders public landing page instead of spinning forever when loading finishes without a role", () => {
+    mockUseAuth.mockReturnValue({
+      user: { id: "usr_1", email: "norole@example.com" },
+      role: null,
+      loading: false,
+      recovering: false,
+    });
+
+    const { container } = renderHomeAtRoot();
+    expect(screen.getByText("Public Landing Page")).toBeInTheDocument();
+    expect(container.querySelector(".animate-spin")).not.toBeInTheDocument();
+  });
 });

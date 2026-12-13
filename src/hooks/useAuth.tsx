@@ -1,10 +1,20 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
-import { supabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "@/integrations/supabase/client";
+import {
+  supabase,
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY,
+} from "@/integrations/supabase/client";
+
+const isSupabaseConfigured =
+  Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY) &&
+  !SUPABASE_URL.includes("unconfigured.supabase.invalid") &&
+  SUPABASE_PUBLISHABLE_KEY !== "unconfigured-anon-key";
 import { useToast } from "@/hooks/use-toast";
 
-type SignupRole = "candidate" | "recruiter" | "institution";
-export type UserRole = SignupRole | null;
+export type SignupRole = "candidate" | "recruiter" | "institution";
+export type AppRole = SignupRole | "admin";
+export type UserRole = AppRole | null;
 
 interface AuthContextType {
   user: User | null;
@@ -12,61 +22,84 @@ interface AuthContextType {
   role: UserRole;
   loading: boolean;
   recovering: boolean;
-  signUp: (email: string, password: string, fullName: string, role: SignupRole) => Promise<{ error: Error | null; confirmationRequired: boolean }>;
+  signUp: (
+    email: string,
+    password: string,
+    fullName: string,
+    requestedRole?: SignupRole
+  ) => Promise<{ error: Error | null; confirmationRequired: boolean; roleRequestPending?: boolean }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null; role: UserRole }>;
-  signInWithGoogle: (selectedRole?: SignupRole) => Promise<{ error: Error | null; offlineFallback?: boolean }>;
+  signInWithGoogle: () => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const LOCAL_SESSION_KEY = "eduproof_active_session";
+const LEGACY_LOCAL_KEYS = [
+  "eduproof_active_session",
+  "eduproof_active_role",
+  "eduproof_local_roles",
+  "eduproof_local_issued_certs",
+];
 
-function readStoredLocalSession(): Session | null {
-  try {
-    const stored = localStorage.getItem(LOCAL_SESSION_KEY);
-    if (!stored) return null;
-    const parsed = JSON.parse(stored) as Session;
-    if (parsed.user?.id?.startsWith("usr_") && !parsed.user.email_confirmed_at) {
-      parsed.user.email_confirmed_at = parsed.user.created_at || new Date().toISOString();
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
+const ROLE_PRECEDENCE: AppRole[] = ["admin", "institution", "recruiter", "candidate"];
 
-function isNetworkOrUnavailableError(error: unknown): boolean {
-  if (!error) return false;
-  const msg =
-    error instanceof Error
-      ? error.message.toLowerCase()
-      : typeof error === "object" && "message" in error
-      ? String((error as { message?: unknown }).message ?? "").toLowerCase()
-      : String(error).toLowerCase();
-  const status =
-    typeof error === "object" && "status" in error && typeof (error as { status?: unknown }).status === "number"
-      ? (error as { status: number }).status
-      : null;
+function isValidAppRole(value: unknown): value is AppRole {
   return (
-    error instanceof TypeError ||
-    msg.includes("fetch") ||
-    msg.includes("load failed") ||
-    msg.includes("network") ||
-    msg.includes("enotfound") ||
-    msg.includes("abort") ||
-    msg.includes("timeout") ||
-    status === 0
+    value === "candidate" ||
+    value === "recruiter" ||
+    value === "institution" ||
+    value === "admin"
   );
 }
 
-async function fetchRole(userId: string): Promise<UserRole> {
+function clearLegacyLocalAuthArtifacts() {
+  try {
+    for (const key of LEGACY_LOCAL_KEYS) {
+      localStorage.removeItem(key);
+    }
+    sessionStorage.removeItem("eduproof_pending_oauth_role");
+    sessionStorage.removeItem("eduproof_admin_session");
+    sessionStorage.removeItem("eduproof_admin_portal_local_state");
+  } catch {
+    // Storage unavailable
+  }
+}
+
+/**
+ * Fetches the authoritative role exclusively from the server-side `user_roles` table.
+ * Never trusts client storage or user-editable `user_metadata`.
+ */
+async function fetchAuthoritativeRole(userId: string): Promise<UserRole> {
+  if (!isSupabaseConfigured || !userId) return null;
+
   const { data, error } = await supabase
     .from("user_roles")
     .select("role")
-    .eq("user_id", userId)
-    .maybeSingle();
-  return error ? null : ((data?.role as UserRole) ?? null);
+    .eq("user_id", userId);
+
+  if (error) {
+    console.error("Failed to fetch authoritative user role:", error.message);
+    return null;
+  }
+
+  if (!Array.isArray(data) || data.length === 0) {
+    return null;
+  }
+
+  const roles = data
+    .map((row) => row?.role)
+    .filter((r): r is AppRole => isValidAppRole(r));
+
+  if (roles.length === 0) return null;
+
+  for (const candidateRole of ROLE_PRECEDENCE) {
+    if (roles.includes(candidateRole)) {
+      return candidateRole;
+    }
+  }
+
+  return null;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -77,183 +110,238 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
 
   useEffect(() => {
-    let pending: ReturnType<typeof setTimeout> | undefined;
+    clearLegacyLocalAuthArtifacts();
+
+    let active = true;
     let revision = 0;
 
-    // Load active local session if present
-    const restored = readStoredLocalSession();
-    if (restored) {
-      setSession(restored);
-      setRole("candidate");
+    if (!isSupabaseConfigured) {
+      setSession(null);
+      setRole(null);
       setLoading(false);
+      return;
     }
 
     const loadingFallbackTimer = setTimeout(() => {
-      setLoading(false);
-    }, 3000);
+      if (active) setLoading(false);
+    }, 5000);
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, currentSession) => {
-      if (event === "PASSWORD_RECOVERY") setRecovering(true);
-      if (!currentSession) setRecovering(false);
-      clearTimeout(pending);
-      const currentRevision = ++revision;
-
-      if (currentSession) {
-        setSession(currentSession);
-        setLoading(true);
-
-        pending = setTimeout(async () => {
-          let nextRole: UserRole = null;
-          try {
-            nextRole = await fetchRole(currentSession.user.id);
-          } catch {
-            nextRole = null;
-          } finally {
-            if (revision === currentRevision) {
-              const effectiveRole = nextRole || "candidate";
-              setRole(effectiveRole);
-              setLoading(false);
-            }
-          }
-        }, 0);
-      } else {
-        const fallback = readStoredLocalSession();
-        if (fallback) {
-          setSession(fallback);
-          setRole("candidate");
-        } else {
+    const resolveSession = async (
+      currentSession: Session | null,
+      currentRevision: number,
+      isRecovery = false
+    ) => {
+      if (!currentSession?.user) {
+        if (active && revision === currentRevision) {
           setSession(null);
           setRole(null);
+          setLoading(false);
         }
-        setLoading(false);
+        return;
       }
+
+      setLoading(true);
+
+      let nextRole: UserRole = null;
+      let roleTimeoutId: ReturnType<typeof setTimeout> | undefined;
+      try {
+        nextRole = await Promise.race([
+          fetchAuthoritativeRole(currentSession.user.id),
+          new Promise<UserRole>((resolve) => {
+            roleTimeoutId = setTimeout(() => resolve(null), 5000);
+          }),
+        ]);
+      } catch {
+        nextRole = null;
+      } finally {
+        if (roleTimeoutId !== undefined) clearTimeout(roleTimeoutId);
+      }
+
+      if (!active || revision !== currentRevision) {
+        return;
+      }
+
+      if (!nextRole && !isRecovery) {
+        try {
+          await Promise.resolve(supabase.auth.signOut?.({ scope: "local" }));
+        } catch {
+          // Ignore local sign-out failures when clearing unverified sessions
+        }
+        if (active && revision === currentRevision) {
+          setSession(null);
+          setRole(null);
+          setLoading(false);
+        }
+        return;
+      }
+
+      setSession(currentSession);
+      setRole(nextRole);
+      setLoading(false);
+    };
+
+    supabase.auth
+      .getSession?.()
+      .then(({ data }) => {
+        if (!active) return;
+        const currentRevision = ++revision;
+        void resolveSession(data?.session ?? null, currentRevision);
+      })
+      .catch(() => {
+        if (active) {
+          setSession(null);
+          setRole(null);
+          setLoading(false);
+        }
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, currentSession) => {
+      const isRecovery = event === "PASSWORD_RECOVERY";
+      if (isRecovery) setRecovering(true);
+      if (!currentSession) setRecovering(false);
+
+      const currentRevision = ++revision;
+      void resolveSession(currentSession, currentRevision, isRecovery);
     });
 
+    const handleWindowFocus = async () => {
+      if (!active) return;
+      try {
+        const sessionResp = await supabase.auth.getSession?.();
+        const currentSession = sessionResp?.data?.session ?? null;
+        if (!active) return;
+        if (!currentSession?.user) {
+          setSession(null);
+          setRole(null);
+          return;
+        }
+        const refreshedRole = await fetchAuthoritativeRole(currentSession.user.id);
+        if (active) {
+          setRole(refreshedRole);
+        }
+      } catch {
+        // Keep fail-closed behavior if role revalidation fails
+      }
+    };
+
+    window.addEventListener("focus", handleWindowFocus);
+
     return () => {
+      active = false;
       revision++;
-      clearTimeout(pending);
       clearTimeout(loadingFallbackTimer);
+      window.removeEventListener("focus", handleWindowFocus);
       subscription.unsubscribe();
     };
   }, []);
 
-  const createLocalFallbackSession = (
-    email: string,
-    fullName: string,
-    selectedRole: SignupRole,
-    provider: "email" | "google" = "email",
-    idOverride?: string
-  ): { user: User; session: Session } => {
-    const now = new Date().toISOString();
-    const user: User = {
-      id: idOverride || `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      app_metadata: { provider },
-      user_metadata: { full_name: fullName, requested_role: selectedRole },
-      aud: "authenticated",
-      created_at: now,
-      email: email.trim(),
-      email_confirmed_at: now,
-      confirmed_at: now,
-      phone: "",
-      role: "authenticated",
-      updated_at: now,
-    };
-    const localSession: Session = {
-      access_token: `local_jwt_${Date.now()}`,
-      token_type: "bearer",
-      expires_in: 86400,
-      refresh_token: `local_refresh_${Date.now()}`,
-      user,
-    };
-    try {
-      localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(localSession));
-    } catch {
-      // Storage unavailable
+  const signUp: AuthContextType["signUp"] = async (
+    email,
+    password,
+    fullName,
+    requestedRole = "candidate"
+  ) => {
+    if (!isSupabaseConfigured) {
+      return {
+        error: new Error("Authentication service is unavailable. Please try again later."),
+        confirmationRequired: false,
+      };
     }
-    setSession(localSession);
-    setRole("candidate");
-    setLoading(false);
-    return { user, session: localSession };
-  };
 
-  const signUp: AuthContextType["signUp"] = async (email, password, fullName, selectedRole) => {
     try {
+      // Public signup always assigns the lowest-privilege 'candidate' role on the server.
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
-        options: { data: { full_name: fullName.trim(), requested_role: selectedRole } },
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth`,
+          data: {
+            full_name: fullName.trim(),
+          },
+        },
       });
 
       if (error) {
-        if (isNetworkOrUnavailableError(error)) {
-          createLocalFallbackSession(email, fullName, selectedRole);
-          return { error: null, confirmationRequired: false };
-        }
         return { error, confirmationRequired: false };
       }
 
-      if (data.session) {
+      const elevatedRequested = requestedRole === "recruiter" || requestedRole === "institution";
+
+      if (data.session && data.user) {
         setSession(data.session);
-        setRole("candidate");
-        localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(data.session));
+        const authoritativeRole = await fetchAuthoritativeRole(data.user.id);
+        setRole(authoritativeRole ?? "candidate");
       }
 
-      return { error: null, confirmationRequired: !data.session };
-    } catch {
-      createLocalFallbackSession(email, fullName, selectedRole);
-      return { error: null, confirmationRequired: false };
+      return {
+        error: null,
+        confirmationRequired: !data.session,
+        roleRequestPending: elevatedRequested,
+      };
+    } catch (err) {
+      return {
+        error: err instanceof Error ? err : new Error("Unable to complete registration."),
+        confirmationRequired: false,
+      };
     }
   };
 
   const signIn: AuthContextType["signIn"] = async (email, password) => {
+    if (!isSupabaseConfigured) {
+      return {
+        error: new Error("Authentication service is unavailable. Please try again later."),
+        role: null,
+      };
+    }
+
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-      if (error) {
-        if (isNetworkOrUnavailableError(error)) {
-          const stored = localStorage.getItem(LOCAL_SESSION_KEY);
-          if (stored) {
-            const parsed = JSON.parse(stored) as Session;
-            if (parsed.user.email?.toLowerCase() === email.trim().toLowerCase()) {
-              setSession(parsed);
-              setRole("candidate");
-              return { error: null, role: "candidate" };
-            }
-          }
-          createLocalFallbackSession(email, email.split("@")[0], "candidate");
-          return { error: null, role: "candidate" };
-        }
-        return { error, role: null };
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (error || !data.user || !data.session) {
+        return { error: error || new Error("Sign-in failed"), role: null };
       }
 
-      if (!data.user) return { error: new Error("Sign-in failed"), role: null };
-      const remoteRole = await fetchRole(data.user.id);
-      const effectiveRole = remoteRole || "candidate";
-      setRole(effectiveRole);
-      return { error: null, role: effectiveRole };
-    } catch {
-      createLocalFallbackSession(email, email.split("@")[0], "candidate");
-      return { error: null, role: "candidate" };
+      const remoteRole = await fetchAuthoritativeRole(data.user.id);
+      if (!remoteRole) {
+        try {
+          await Promise.resolve(supabase.auth.signOut?.({ scope: "local" }));
+        } catch {
+          // Ignore local sign-out failures when rejecting unverified accounts
+        }
+        setSession(null);
+        setRole(null);
+        return {
+          error: new Error("Your account role could not be verified. Please contact support."),
+          role: null,
+        };
+      }
+
+      setSession(data.session);
+      setRole(remoteRole);
+      return { error: null, role: remoteRole };
+    } catch (err) {
+      return {
+        error: err instanceof Error ? err : new Error("Authentication service unreachable."),
+        role: null,
+      };
     }
   };
 
-  const signInWithGoogle: AuthContextType["signInWithGoogle"] = async (selectedRole) => {
-    const requestedRole: SignupRole = selectedRole || "candidate";
-
-    const startOfflineGoogleSession = () => {
-      createLocalFallbackSession(
-        "demo.google@eduproof.app",
-        "Google Demo User",
-        requestedRole,
-        "google",
-        "usr_google_demo"
-      );
-      return { error: null, offlineFallback: true };
-    };
+  const signInWithGoogle: AuthContextType["signInWithGoogle"] = async () => {
+    if (!isSupabaseConfigured) {
+      return {
+        error: new Error("Authentication service is unavailable. Please try again later."),
+      };
+    }
 
     try {
-      // Preflight auth settings so unreachable/paused Supabase backends don't trigger a dead browser redirect.
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
       let settingsRes: Response;
       try {
         settingsRes = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
@@ -264,18 +352,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearTimeout(timeoutId);
       }
 
-      if (settingsRes.ok) {
-        const settings = (await settingsRes.json()) as { external?: { google?: boolean } };
-        if (settings?.external && settings.external.google === false) {
-          return {
-            error: new Error(
-              "Google sign-in is not enabled on the Supabase project. Enable Google under Authentication → Providers, or sign in with email and password."
-            ),
-            offlineFallback: false,
-          };
-        }
-      } else if (settingsRes.status >= 500 || settingsRes.status === 404) {
-        return startOfflineGoogleSession();
+      if (!settingsRes.ok) {
+        return {
+          error: new Error("Authentication service is currently unreachable. Please try again later."),
+        };
+      }
+
+      const settings = (await settingsRes.json()) as { external?: { google?: boolean } };
+      if (settings?.external && settings.external.google === false) {
+        return {
+          error: new Error(
+            "Google sign-in is not enabled on the Supabase project. Enable Google under Authentication → Providers, or sign in with email and password."
+          ),
+        };
       }
 
       const { data, error } = await supabase.auth.signInWithOAuth({
@@ -290,39 +379,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       if (error) {
-        if (isNetworkOrUnavailableError(error)) {
-          return startOfflineGoogleSession();
-        }
-        return { error, offlineFallback: false };
+        return { error };
       }
 
       if (data?.url) {
         window.location.assign(data.url);
-        return { error: null, offlineFallback: false };
+        return { error: null };
       }
 
-      return { error: new Error("Could not start Google sign-in. Please try again."), offlineFallback: false };
+      return { error: new Error("Could not start Google sign-in. Please try again.") };
     } catch (err) {
-      if (isNetworkOrUnavailableError(err)) {
-        return startOfflineGoogleSession();
-      }
       return {
         error: err instanceof Error ? err : new Error("Google sign-in failed. Please try again."),
-        offlineFallback: false,
       };
     }
   };
 
   const signOut = async () => {
-    try {
-      localStorage.removeItem(LOCAL_SESSION_KEY);
-    } catch {
-      // Storage unavailable
-    }
+    clearLegacyLocalAuthArtifacts();
     setSession(null);
     setRole(null);
     try {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: "local" });
     } catch {
       // Ignore network errors on signout
     }
@@ -330,7 +408,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user: session?.user ?? null, session, role, loading, recovering, signUp, signIn, signInWithGoogle, signOut }}>
+    <AuthContext.Provider
+      value={{
+        user: session?.user ?? null,
+        session,
+        role,
+        loading,
+        recovering,
+        signUp,
+        signIn,
+        signInWithGoogle,
+        signOut,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

@@ -5,7 +5,7 @@ import { AmbientBackground, MotionReveal, PageTransition } from "@/components/ui
 import { useAuth } from "@/hooks/useAuth";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { verifyCertificateById } from "@/services/certificateVerificationService";
+import { verifyCertificateById, type VerificationOutcomeStatus } from "@/services/certificateVerificationService";
 import {
   BookmarkCheck,
   CheckCircle2,
@@ -32,7 +32,7 @@ const RecruiterDashboard = () => {
   const [quickId, setQuickId] = useState("");
   const [checking, setChecking] = useState(false);
   const [quickResult, setQuickResult] = useState<{
-    status: "verified" | "not_found" | "unavailable";
+    status: VerificationOutcomeStatus;
     message: string;
     studentName?: string;
     courseName?: string;
@@ -45,8 +45,7 @@ const RecruiterDashboard = () => {
     setQuickResult(null);
     try {
       const res = await verifyCertificateById(quickId.trim(), {
-        isLocalUser: user?.id?.startsWith("usr_"),
-        recruiterId: user?.id,
+        requireAuthenticated: true,
       });
       setQuickResult({
         status: res.status,

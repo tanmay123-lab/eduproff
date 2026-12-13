@@ -1,16 +1,17 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 
-export const SUPABASE_URL = 
-  import.meta.env.VITE_SUPABASE_URL || 
-  "https://whmugoeeqpcefazonuhk.supabase.co";
+const envUrl = import.meta.env.VITE_SUPABASE_URL?.trim() || "";
+const envKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() || "";
 
-export const SUPABASE_PUBLISHABLE_KEY = 
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 
-  "sb_publishable_tMsRWpgAqQDIUCxsQmODJA_SHZ0Cl1W";
+export const isSupabaseConfigured = Boolean(envUrl && envKey);
 
-if (!import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY) {
-  console.warn("VITE_SUPABASE_PUBLISHABLE_KEY is not defined in environment variables. Supabase requests will fail until configured.");
+// Fail closed when env vars are missing instead of falling back to hardcoded project credentials.
+export const SUPABASE_URL = envUrl || "https://unconfigured.supabase.invalid";
+export const SUPABASE_PUBLISHABLE_KEY = envKey || "unconfigured-anon-key";
+
+if (!isSupabaseConfigured && import.meta.env.MODE !== "test") {
+  console.error("Supabase environment variables (VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY) are not configured.");
 }
 
 export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
@@ -18,5 +19,6 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
     storage: localStorage,
     persistSession: true,
     autoRefreshToken: true,
-  }
+    detectSessionInUrl: true,
+  },
 });

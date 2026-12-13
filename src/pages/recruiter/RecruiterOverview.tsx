@@ -36,7 +36,6 @@ type OverviewFilter = "all" | AuthenticityStatus | "shortlisted";
 const RecruiterOverview = () => {
   const [students, setStudents] = useState<StudentCandidate[]>([]);
   const [loading, setLoading] = useState(true);
-  const [includeSamples, setIncludeSamples] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<OverviewFilter>("all");
   const [shortlistedIds, setShortlistedIds] = useState<string[]>([]);
@@ -44,16 +43,14 @@ const RecruiterOverview = () => {
   const [inspectedCert, setInspectedCert] = useState<UploadedCertificate | null>(null);
 
   useEffect(() => {
-    void loadTalentPool(includeSamples);
+    void loadTalentPool();
     setShortlistedIds(getShortlistedIds());
-  }, [includeSamples]);
+  }, []);
 
-  const loadTalentPool = async (withSamples: boolean) => {
+  const loadTalentPool = async () => {
     setLoading(true);
     try {
-      const data = await fetchRecruiterTalentPool({
-        includeSamplesWhenRealExists: withSamples,
-      });
+      const data = await fetchRecruiterTalentPool();
       setStudents(data);
     } catch (e) {
       console.error("Error loading student certificates:", e);
@@ -83,8 +80,6 @@ const RecruiterOverview = () => {
   const genuineCertificatesCount = allCertificates.filter((c) => c.authenticity === "genuine").length;
   const notGenuineCertificatesCount = allCertificates.filter((c) => c.authenticity === "not_genuine").length;
   const pendingCertificatesCount = allCertificates.filter((c) => c.authenticity === "pending").length;
-  const hasRealRecords = students.some((s) => !s.isSample);
-  const showingOnlySamples = students.length > 0 && students.every((s) => s.isSample);
 
   const filteredStudents = students.filter((student) => {
     const isShortlisted = shortlistedIds.includes(student.id);
@@ -273,24 +268,11 @@ const RecruiterOverview = () => {
           </div>
         </div>
 
-        {(showingOnlySamples || hasRealRecords) && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/40 text-xs text-muted-foreground">
-            <span>
-              {showingOnlySamples
-                ? "Showing sample student submissions (live student uploads appear here automatically)."
-                : "Showing live student certificate submissions."}
-            </span>
-            {hasRealRecords && (
-              <button
-                type="button"
-                onClick={() => setIncludeSamples((prev) => !prev)}
-                className="text-primary font-medium hover:underline"
-              >
-                {includeSamples ? "Hide sample records" : "Include sample records"}
-              </button>
-            )}
-          </div>
-        )}
+        <div className="flex items-center justify-between pt-2 border-t border-border/40 text-xs text-muted-foreground">
+          <span>
+            Showing only credentials explicitly shared by candidates with active consent.
+          </span>
+        </div>
       </div>
 
       {/* Students + Uploaded Certificates Feed */}

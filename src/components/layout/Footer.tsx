@@ -90,6 +90,12 @@ export function Footer() {
           <p className="text-muted-foreground text-sm">
             © {new Date().getFullYear()} EduProof. All rights reserved.
           </p>
+          <Link
+            to="/admin"
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+          >
+            Admin Portal
+          </Link>
         </MotionReveal>
       </div>
     </footer>

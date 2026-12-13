@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Layout } from "@/components/layout/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,28 +9,17 @@ import { Search, CheckCircle, XCircle, Clock, Shield, Award, Building, Calendar,
 import { MotionReveal, AmbientBackground } from "@/components/ui/motion";
 import { OcrTextReaderPanel } from "@/components/ocr/OcrTextReaderPanel";
 import { useOcrReader } from "@/hooks/useOcrReader";
-import { supabase } from "@/integrations/supabase/client";
-import { findLocalIssuedCertificate } from "@/services/certificateVerificationService";
+import {
+  verifyPublicCertificateLookup,
+  type PublicShareVerificationResponse,
+} from "@/services/certificateVerificationService";
 import { useToast } from "@/hooks/use-toast";
-
-interface VerificationResult {
-  found: boolean;
-  message?: string;
-  certificate?: {
-    id: string;
-    title: string;
-    issuer: string;
-    status: string;
-    issueDate: string | null;
-    verifiedAt: string;
-  };
-}
 
 export default function PublicVerify() {
   const [searchParams] = useSearchParams();
   const [certificateId, setCertificateId] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [result, setResult] = useState<VerificationResult | null>(null);
+  const [result, setResult] = useState<PublicShareVerificationResponse | null>(null);
   const [ocrFile, setOcrFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const ocr = useOcrReader();
@@ -47,73 +36,34 @@ export default function PublicVerify() {
     }
   };
 
-  // Auto-verify if ID is in URL
-  useEffect(() => {
-    const idFromUrl = searchParams.get("id");
-    if (idFromUrl) {
-      setCertificateId(idFromUrl);
-      handleVerifyById(idFromUrl);
-    }
-  }, [searchParams]);
-
-  const handleVerifyById = async (id: string) => {
-    if (!id.trim()) return;
-
+  const runLookup = useCallback(async (params: { certificateId?: string; shareToken?: string }) => {
     setIsLoading(true);
     setResult(null);
 
     try {
-      const { data, error } = await supabase.functions.invoke("public-verify", {
-        body: { certificateId: id.trim() },
-      });
-
-      if (!error && data) {
-        if (!data.found) {
-          const localMatch = findLocalIssuedCertificate(id.trim());
-          if (localMatch) {
-            setResult({
-              found: true,
-              certificate: {
-                id: localMatch.certificate_id,
-                title: localMatch.course_name,
-                issuer: "Issuing institution",
-                status: "verified",
-                issueDate: localMatch.issue_date,
-                verifiedAt: localMatch.issued_at,
-              },
-            });
-            return;
-          }
-        }
-        setResult(data);
-        return;
-      }
-      throw error || new Error("Edge function unavailable");
+      const data = await verifyPublicCertificateLookup(params);
+      setResult(data);
     } catch {
-      const localMatch = findLocalIssuedCertificate(id.trim());
-      if (localMatch) {
-        setResult({
-          found: true,
-          certificate: {
-            id: localMatch.certificate_id,
-            title: localMatch.course_name,
-            issuer: "Issuing institution",
-            status: "verified",
-            issueDate: localMatch.issue_date,
-            verifiedAt: localMatch.issued_at,
-          },
-        });
-        return;
-      }
       toast({
         title: "Verification unavailable",
-        description: "Please check your connection and try again shortly.",
+        description: "Unable to reach verification service. Please try again shortly.",
         variant: "destructive",
       });
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [toast]);
+
+  useEffect(() => {
+    const tokenFromUrl = searchParams.get("token");
+    const idFromUrl = searchParams.get("id");
+    if (tokenFromUrl) {
+      void runLookup({ shareToken: tokenFromUrl });
+    } else if (idFromUrl) {
+      setCertificateId(idFromUrl);
+      void runLookup({ certificateId: idFromUrl });
+    }
+  }, [searchParams, runLookup]);
 
   const handleVerify = () => {
     if (!certificateId.trim()) {
@@ -124,8 +74,9 @@ export default function PublicVerify() {
       });
       return;
     }
-    handleVerifyById(certificateId);
+    void runLookup({ certificateId: certificateId.trim() });
   };
+
   const getStatusConfig = (status: string) => {
     switch (status) {
       case "verified":
@@ -137,10 +88,12 @@ export default function PublicVerify() {
           bgColor: "bg-green-50 dark:bg-green-950/30",
           borderColor: "border-green-200 dark:border-green-800",
         };
+      case "revoked":
+      case "expired":
       case "failed":
         return {
           icon: XCircle,
-          label: "Verification Failed",
+          label: status === "revoked" ? "Revoked" : status === "expired" ? "Expired" : "Verification Failed",
           variant: "destructive" as const,
           color: "text-destructive",
           bgColor: "bg-red-50 dark:bg-red-950/30",
@@ -149,7 +102,7 @@ export default function PublicVerify() {
       default:
         return {
           icon: Clock,
-          label: "Pending Verification",
+          label: "Inconclusive / Pending",
           variant: "secondary" as const,
           color: "text-amber-600",
           bgColor: "bg-amber-50 dark:bg-amber-950/30",
@@ -163,7 +116,6 @@ export default function PublicVerify() {
       <div className="relative min-h-[calc(100vh-4rem)] bg-gradient-to-b from-background to-secondary/20 py-12 overflow-hidden">
         <AmbientBackground />
         <div className="container relative z-10 mx-auto px-4 max-w-2xl">
-          {/* Header */}
           <MotionReveal variant="up" className="text-center mb-8">
             <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl gradient-hero mb-4 shadow-glow-primary animate-float-slow">
               <Shield className="w-8 h-8 text-primary-foreground" />
@@ -172,17 +124,16 @@ export default function PublicVerify() {
               Verify Certificate
             </h1>
             <p className="text-muted-foreground max-w-md mx-auto">
-              Enter a certificate ID to verify its authenticity on the EduProof platform.
+              Enter an institutional certificate ID or open a candidate&apos;s scoped verification link.
             </p>
           </MotionReveal>
 
-          {/* Search Card */}
           <MotionReveal variant="scale" delay={100}>
             <Card className="mb-6 shadow-lg">
               <CardHeader>
                 <CardTitle className="text-lg">Certificate Lookup</CardTitle>
                 <CardDescription>
-                  Enter the unique certificate ID provided by the certificate holder
+                  Enter the institutional Certificate ID (privacy-preserving lookup)
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -190,7 +141,7 @@ export default function PublicVerify() {
                   <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                     <Input
-                      placeholder="e.g., 550e8400-e29b-41d4-a716-446655440000"
+                      placeholder="e.g., EDU-2025-001"
                       value={certificateId}
                       onChange={(e) => setCertificateId(e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && handleVerify()}
@@ -214,7 +165,7 @@ export default function PublicVerify() {
                       <input
                         ref={fileInputRef}
                         type="file"
-                        accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp"
+                        accept=".pdf,.png,.jpg,.jpeg"
                         onChange={handleOcrFileChange}
                         className="hidden"
                       />
@@ -248,7 +199,6 @@ export default function PublicVerify() {
             </Card>
           </MotionReveal>
 
-          {/* Results */}
           {result && (
             <Card className={`shadow-lg transition-all duration-300 animate-fade-in-up ${result.found && result.certificate
                 ? getStatusConfig(result.certificate.status).bgColor + " " + getStatusConfig(result.certificate.status).borderColor
@@ -257,7 +207,6 @@ export default function PublicVerify() {
               <CardContent className="pt-6">
                 {result.found && result.certificate ? (
                   <div className="space-y-6">
-                    {/* Status Banner */}
                     {(() => {
                       const config = getStatusConfig(result.certificate.status);
                       const StatusIcon = config.icon;
@@ -271,9 +220,11 @@ export default function PublicVerify() {
                             <p className="text-sm text-muted-foreground">
                               {result.certificate.status === "verified"
                                 ? "This certificate has been verified by EduProof"
-                                : result.certificate.status === "failed"
-                                  ? "This certificate could not be verified"
-                                  : "This certificate is awaiting verification"
+                                : result.certificate.status === "revoked"
+                                ? "This certificate was revoked by the issuing institution"
+                                : result.certificate.status === "expired"
+                                ? "This certificate has expired"
+                                : "This certificate could not be verified"
                               }
                             </p>
                           </div>
@@ -281,7 +232,6 @@ export default function PublicVerify() {
                       );
                     })()}
 
-                    {/* Certificate Details */}
                     <div className="space-y-4">
                       <div className="flex items-start gap-3">
                         <Award className="w-5 h-5 text-primary mt-0.5" />
@@ -327,7 +277,7 @@ export default function PublicVerify() {
                     <XCircle className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
                     <h3 className="font-semibold text-foreground mb-2">Certificate Not Found</h3>
                     <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                      No certificate exists with this ID. Please check the ID and try again.
+                      {result.message || "No certificate exists with this ID or verification link."}
                     </p>
                   </div>
                 )}
@@ -335,10 +285,9 @@ export default function PublicVerify() {
             </Card>
           )}
 
-          {/* Info Section */}
           <div className="mt-8 text-center text-sm text-muted-foreground">
             <p>
-              EduProof uses automated institutional database matching to validate educational credentials.
+              EduProof uses server-side institutional database matching to validate educational credentials.
               <br />
               If you have questions, visit our{" "}
               <a href="/support" className="text-primary hover:underline">Support</a> page.

@@ -20,22 +20,23 @@ const VerificationLogs = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchLogs();
+    void fetchLogs();
   }, []);
 
   const fetchLogs = async () => {
-    // Institution can see logs for their issued certificates
-    const { data: issuedCerts } = await supabase
-      .from("issued_certificates")
-      .select("certificate_id");
+    try {
+      const { data, error } = await supabase
+        .from("verification_logs")
+        .select("id, certificate_id, status, trust_score, created_at")
+        .order("created_at", { ascending: false })
+        .limit(100);
 
-    if (issuedCerts && issuedCerts.length > 0) {
-      const certIds = issuedCerts.map(c => c.certificate_id);
-      // Use the service-role via edge function or show what's available
-      // For now, verification_logs are recruiter-owned, so institution sees via a different view
+      if (!error && data) {
+        setLogs(data as LogEntry[]);
+      }
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   return (
@@ -46,7 +47,7 @@ const VerificationLogs = () => {
           Verification Logs
         </h1>
         <p className="text-muted-foreground">
-          Track how your certificates are being verified by recruiters.
+          Track how your issued certificates are being verified by recruiters.
         </p>
       </MotionReveal>
 

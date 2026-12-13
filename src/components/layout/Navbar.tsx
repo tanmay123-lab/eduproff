@@ -44,6 +44,14 @@ const institutionLinks = [
   { href: "/institution/certificates", label: "Issued Certs" },
 ];
 
+const adminLinks = [
+  { href: "/", label: "Home" },
+  { href: "/admin", label: "Overview" },
+  { href: "/admin/certificates", label: "Certificates" },
+  { href: "/admin/users", label: "Users & Roles" },
+  { href: "/admin/logs", label: "Audit Logs" },
+];
+
 export function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -58,9 +66,19 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const navLinks = user 
-    ? (role === "recruiter" ? recruiterLinks : role === "institution" ? institutionLinks : candidateLinks)
+  const navLinks = user && role
+    ? (role === "admin"
+        ? adminLinks
+        : role === "recruiter"
+        ? recruiterLinks
+        : role === "institution"
+        ? institutionLinks
+        : candidateLinks)
     : publicLinks;
+
+  const isLinkActive = (href: string) =>
+    location.pathname === href ||
+    (href === "/recruiter" && location.pathname.startsWith("/recruiter/"));
 
   const handleSignOut = async () => {
     await signOut();
@@ -93,13 +111,13 @@ export function Navbar() {
                 key={link.href}
                 to={link.href}
                 className={`relative px-4 py-2 rounded-full text-sm font-medium transition-[transform,background-color,color] duration-100 touch-manipulation active:scale-95 ${
-                  location.pathname === link.href
+                  isLinkActive(link.href)
                     ? "bg-primary/10 text-primary shadow-2xs"
                     : "text-muted-foreground hover:text-foreground hover:bg-secondary/80 hover:scale-[1.03]"
                 }`}
               >
                 {link.label}
-                {location.pathname === link.href && (
+                {isLinkActive(link.href) && (
                   <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-4 h-0.5 bg-primary rounded-full animate-scale-in" />
                 )}
               </Link>
@@ -119,13 +137,17 @@ export function Navbar() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48 rounded-2xl p-1.5">
-                  <DropdownMenuItem asChild>
-                    <Link to={role === "recruiter" ? "/recruiter" : role === "institution" ? "/institution" : "/student"} className="cursor-pointer">
-                      <User className="w-4 h-4 mr-2" />
-                      Dashboard
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
+                  {role && (
+                    <>
+                      <DropdownMenuItem asChild>
+                        <Link to={role === "admin" ? "/admin" : role === "recruiter" ? "/recruiter" : role === "institution" ? "/institution" : "/student"} className="cursor-pointer">
+                          <User className="w-4 h-4 mr-2" />
+                          Dashboard
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   <DropdownMenuItem onClick={handleSignOut} className="cursor-pointer text-destructive">
                     <LogOut className="w-4 h-4 mr-2" />
                     Sign Out
@@ -159,7 +181,7 @@ export function Navbar() {
                     to={link.href}
                     onClick={() => setIsOpen(false)}
                     className={`px-4 py-3 rounded-xl text-sm font-medium transition-[transform,background-color,color] duration-100 touch-manipulation active:scale-[0.98] ${
-                      location.pathname === link.href
+                      isLinkActive(link.href)
                         ? "bg-primary/8 text-primary"
                         : "text-muted-foreground hover:text-foreground hover:bg-secondary"
                     }`}

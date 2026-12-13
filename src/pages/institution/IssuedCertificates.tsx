@@ -1,10 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { readLocalIssuedCertificates } from "@/services/certificateVerificationService";
-import { Search, FileText, Calendar, User, Hash, Loader2 } from "lucide-react";
+import { Search, FileText, Calendar, User, Hash, Loader2, Ban } from "lucide-react";
 import { MotionReveal } from "@/components/ui/motion";
+import { toast } from "sonner";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -15,6 +16,7 @@ interface IssuedCert {
   course_name: string;
   issue_date: string;
   issued_at: string;
+  revoked_at: string | null;
 }
 
 const IssuedCertificates = () => {
@@ -23,32 +25,53 @@ const IssuedCertificates = () => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
 
+  const fetchCerts = useCallback(async () => {
+    if (!user) {
+      setCerts([]);
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('issued_certificates')
+        .select('certificate_id, student_name, course_name, issue_date, issued_at, revoked_at')
+        .order('issued_at', { ascending: false });
+
+      if (!error && data) {
+        setCerts(data as IssuedCert[]);
+      } else {
+        setCerts([]);
+      }
+    } catch {
+      setCerts([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
+
   useEffect(() => {
-    const fetchCerts = async () => {
-      const localCerts = readLocalIssuedCertificates();
-      if (user?.id.startsWith("usr_")) {
-        setCerts(localCerts);
-        setLoading(false);
-        return;
-      }
+    void fetchCerts();
+  }, [fetchCerts]);
 
-      try {
-        const { data, error } = await supabase
-          .from('issued_certificates')
-          .select('*')
-          .order('issued_at', { ascending: false });
+  const handleRevoke = async (certificateId: string) => {
+    if (!user) return;
+    const { error } = await supabase
+      .from('issued_certificates')
+      .update({
+        revoked_at: new Date().toISOString(),
+        revocation_reason: "Revoked by issuing institution",
+      })
+      .eq('certificate_id', certificateId)
+      .eq('institution_id', user.id);
 
-        const remoteCerts = !error && data ? (data as IssuedCert[]) : [];
-        const seen = new Set(remoteCerts.map(c => c.certificate_id));
-        setCerts([...remoteCerts, ...localCerts.filter(c => !seen.has(c.certificate_id))]);
-      } catch {
-        setCerts(localCerts);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchCerts();
-  }, [user?.id]);
+    if (error) {
+      toast.error("Failed to revoke certificate.");
+      return;
+    }
+    toast.success(`Certificate ${certificateId} revoked.`);
+    await fetchCerts();
+  };
 
   const filtered = certs.filter(c => {
     const q = search.toLowerCase();
@@ -85,12 +108,13 @@ const IssuedCertificates = () => {
                 <TableHead><span className="flex items-center gap-1"><FileText className="w-3.5 h-3.5" /> Course</span></TableHead>
                 <TableHead><span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> Issue Date</span></TableHead>
                 <TableHead><span className="flex items-center gap-1"><Hash className="w-3.5 h-3.5" /> Certificate ID</span></TableHead>
+                <TableHead className="text-right">Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={4} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
                     No certificates found.
                   </TableCell>
                 </TableRow>
@@ -108,6 +132,21 @@ const IssuedCertificates = () => {
                       <code className="px-2 py-0.5 bg-primary/10 text-primary rounded text-xs font-mono">
                         {cert.certificate_id}
                       </code>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {cert.revoked_at ? (
+                        <span className="text-xs font-semibold text-destructive">Revoked</span>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs text-destructive"
+                          onClick={() => void handleRevoke(cert.certificate_id)}
+                        >
+                          <Ban className="w-3.5 h-3.5 mr-1" />
+                          Revoke
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))

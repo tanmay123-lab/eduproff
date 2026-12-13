@@ -23,6 +23,7 @@ import {
   Zap
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { getDashboardPath } from "@/lib/routes";
 
 const workflowSteps = [
   {
@@ -92,10 +93,10 @@ const audiences = [
 const Index = () => {
   const { user, role } = useAuth();
 
-  const primaryCta = user 
-    ? { 
-        to: role === "recruiter" ? "/recruiter" : role === "institution" ? "/institution" : "/student", 
-        label: "Go to Dashboard" 
+  const primaryCta = user && role
+    ? {
+        to: getDashboardPath(role),
+        label: "Go to Dashboard",
       }
     : { to: "/auth", label: "Get Started Free" };
 

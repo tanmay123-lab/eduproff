@@ -11,28 +11,32 @@ import { useAuth } from "@/hooks/useAuth";
 import { useOcrReader } from "@/hooks/useOcrReader";
 import { OcrTextReaderPanel } from "@/components/ocr/OcrTextReaderPanel";
 import { supabase } from "@/integrations/supabase/client";
-import { verifyCertificateById } from "@/services/certificateVerificationService";
+import {
+  computeFileSha256,
+  verifyCertificateById,
+} from "@/services/certificateVerificationService";
 import type { ParsedCertificateFields } from "@/services/ocrReaderService";
 import { toast } from "sonner";
 
-const ALLOWED_TYPES = [
-  "application/pdf",
-  "image/png",
-  "image/jpeg",
-  "image/jpg",
-  "image/webp",
-  "image/gif",
-  "image/bmp",
-];
-const ALLOWED_EXTENSIONS = ["pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp"];
+const MIME_TO_EXT: Record<string, string> = {
+  "application/pdf": "pdf",
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+};
+
+const ALLOWED_TYPES = Object.keys(MIME_TO_EXT);
+
+const resolveSafeExtension = (file: File): string | null => {
+  if (file.type && MIME_TO_EXT[file.type]) {
+    return MIME_TO_EXT[file.type];
+  }
+  return null;
+};
 
 const validateFileType = (file: File): boolean => {
-  const extension = file.name.split(".").pop()?.toLowerCase() || "";
-  if (
-    (!file.type || !ALLOWED_TYPES.includes(file.type)) &&
-    !ALLOWED_EXTENSIONS.includes(extension)
-  ) {
-    toast.error("Please upload a PDF or image file (PNG, JPG, WEBP, GIF, BMP).");
+  if (!file.type || !ALLOWED_TYPES.includes(file.type)) {
+    toast.error("Please upload a PDF, PNG, or JPG certificate file.");
     return false;
   }
   return true;
@@ -41,13 +45,13 @@ const validateFileType = (file: File): boolean => {
 const Verify = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { addCertificate, updateCertificateStatus } = useCertificates();
+  const { addCertificate } = useCertificates();
   const [file, setFile] = useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
-    if (!file || (!file.type.startsWith("image/") && !/\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name))) {
+    if (!file || !file.type.startsWith("image/")) {
       setImagePreviewUrl(null);
       return;
     }
@@ -55,6 +59,7 @@ const Verify = () => {
     setImagePreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
+
   const [isVerifying, setIsVerifying] = useState(false);
   const [title, setTitle] = useState("");
   const [issuer, setIssuer] = useState("");
@@ -90,7 +95,7 @@ const Verify = () => {
     const ocrResult = await ocr.scanFile(selectedFile);
     if (ocrResult?.text) {
       applyExtractedFields(ocrResult.extractedFields, false);
-      toast.success("OCR text extracted from certificate");
+      toast.success("OCR text extracted from certificate (supporting hint only)");
     }
   };
 
@@ -109,13 +114,22 @@ const Verify = () => {
     if (selectedFile) void processSelectedFile(selectedFile);
   };
 
-  const uploadCertificateFile = async (file: File, certificateId: string): Promise<string | null> => {
-    if (!user || user.id.startsWith("usr_") || certificateId.startsWith("cert_")) return null;
+  const uploadCertificateFile = async (fileToUpload: File, certificateId: string): Promise<string | null> => {
+    if (!user) return null;
+    const safeExt = resolveSafeExtension(fileToUpload);
+    if (!safeExt) return null;
     try {
-      const fileExt = file.name.split('.').pop();
-      const filePath = `${user.id}/${certificateId}.${fileExt}`;
-      const { error: uploadError } = await supabase.storage.from('certificates').upload(filePath, file, { upsert: true });
-      if (uploadError) { console.error("Upload error:", uploadError); return null; }
+      const filePath = `${user.id}/${certificateId}.${safeExt}`;
+      const { error: uploadError } = await supabase.storage
+        .from('certificates')
+        .upload(filePath, fileToUpload, {
+          upsert: false,
+          contentType: fileToUpload.type,
+        });
+      if (uploadError) {
+        console.error("Upload error:", uploadError);
+        return null;
+      }
       return filePath;
     } catch {
       return null;
@@ -127,69 +141,84 @@ const Verify = () => {
       toast.error("Please fill in all required fields including certificate code");
       return;
     }
+    if (!validateFileType(file)) return;
     if (file.size > MAX_FILE_SIZE) { toast.error("File must be less than 10MB"); return; }
     if (title.trim().length > MAX_TITLE_LENGTH) { toast.error(`Title must be less than ${MAX_TITLE_LENGTH} characters`); return; }
     if (issuer.trim().length > MAX_ISSUER_LENGTH) { toast.error(`Issuer must be less than ${MAX_ISSUER_LENGTH} characters`); return; }
     if (!user) { toast.error("Please log in to upload certificates"); navigate("/auth"); return; }
+    if (!user.email_confirmed_at) {
+      toast.error("Please verify your email address before submitting certificates.");
+      return;
+    }
 
     setIsVerifying(true);
-    const isLocalUser = user.id.startsWith("usr_");
     const cleanCode = certificateCode.trim();
 
     try {
-      const verificationResult = await verifyCertificateById(cleanCode, { isLocalUser });
-      const isVerified = verificationResult.status === "verified";
+      const fileSha256 = await computeFileSha256(file);
 
+      // Create pending certificate record first (always server-enforced status='pending')
       const { data: certificate, error } = await addCertificate(
-        verificationResult.course_name || title.trim(),
-        verificationResult.issuer || issuer.trim(),
-        verificationResult.issue_date || undefined
+        title.trim(),
+        issuer.trim()
       );
 
       if (error || !certificate) {
-        toast.error(error || "Failed to save certificate");
-        setIsVerifying(false);
+        toast.error(error || "Failed to save certificate record");
         return;
       }
 
       const fileUrl = await uploadCertificateFile(file, certificate.id);
-      if (fileUrl) {
-        try {
-          await supabase.from('certificates').update({ certificate_url: fileUrl }).eq('id', certificate.id);
-        } catch {
-          // Ignore update error if offline
-        }
+      if (!fileUrl) {
+        toast.error("Document upload failed. Verification requires the uploaded file.");
+        return;
       }
 
-      const targetStatus = isVerified ? "verified" : "failed";
-      const { error: statusUpdateError } = await updateCertificateStatus(
-        certificate.id,
-        targetStatus,
-        verificationResult.message
-      );
+      const { error: attachError } = await supabase
+        .from('certificates')
+        .update({ certificate_url: fileUrl, file_sha256: fileSha256 })
+        .eq('id', certificate.id)
+        .eq('user_id', user.id);
 
-      // If database trigger prevents client-side verification_status updates, delegate via verify-certificate
-      if (statusUpdateError && !isLocalUser && !certificate.id.startsWith("cert_")) {
-        try {
-          await supabase.functions.invoke("verify-certificate", {
-            body: {
-              certificate_id: cleanCode,
-              user_certificate_id: certificate.id,
-            },
-          });
-        } catch {
-          // Ignore if edge function cannot persist status update
-        }
+      if (attachError) {
+        toast.error("Failed to attach uploaded document for verification.");
+        return;
       }
+
+      const verificationResult = await verifyCertificateById(cleanCode, {
+        userCertificateId: certificate.id,
+        fileSha256,
+        aiSupportingEvidence: ocr.result
+          ? {
+              source: ocr.result.source,
+              ocr_confidence: ocr.result.confidence ?? undefined,
+              extracted_code_matched:
+                ocr.result.extractedFields.certificateCode?.toLowerCase() === cleanCode.toLowerCase(),
+            }
+          : undefined,
+        requireAuthenticated: true,
+      });
+
+      const isVerified = verificationResult.status === "verified";
+      const statusLabelMap: Record<string, string> = {
+        unavailable: "UNAVAILABLE",
+        inconclusive: "INCONCLUSIVE",
+        revoked: "REVOKED",
+        expired: "EXPIRED",
+        tampered: "TAMPERED",
+        duplicate_claim: "DUPLICATE CLAIM",
+        identity_mismatch: "IDENTITY MISMATCH",
+        not_found: "NOT FOUND",
+      };
 
       const resultState = {
         trustScore: verificationResult.trust_score,
         status: verificationResult.status,
-        statusLabel: verificationResult.status === "unavailable" ? "UNVERIFIED" : "NOT FOUND",
+        statusLabel: statusLabelMap[verificationResult.status] || "NOT VERIFIED",
         explanation: verificationResult.message,
         checks: [
           {
-            name: "Certificate ID Lookup",
+            name: "Institutional Registry & Identity Check",
             passed: isVerified,
             score: verificationResult.trust_score,
             details: verificationResult.message,
@@ -202,7 +231,7 @@ const Verify = () => {
       } else {
         navigate("/upload-failed", { state: resultState });
       }
-    } catch (err) {
+    } catch {
       toast.error("An error occurred during verification");
     } finally {
       setIsVerifying(false);
@@ -223,7 +252,7 @@ const Verify = () => {
               Verify Your Certificate
             </h1>
             <p className="text-muted-foreground">
-              Upload your certificate PDF or image and enter the Certificate ID for instant verification.
+              Upload your certificate PDF or image (PNG/JPG) and enter the Certificate ID for server-side verification.
             </p>
           </MotionReveal>
         </div>
@@ -246,7 +275,7 @@ const Verify = () => {
             >
               <input
                 type="file"
-                accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp"
+                accept=".pdf,.png,.jpg,.jpeg"
                 onChange={handleFileChange}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
               />
@@ -290,7 +319,7 @@ const Verify = () => {
                   <div>
                     <p className="font-medium text-foreground text-sm">Drop your certificate PDF or image here</p>
                     <p className="text-xs text-muted-foreground">
-                      or click to browse (PDF, PNG, JPG, WEBP, GIF, BMP{isOcrEnabled ? " — OCR enabled" : ""}, max 10MB)
+                      or click to browse (PDF, PNG, JPG{isOcrEnabled ? " — OCR enabled" : ""}, max 10MB)
                     </p>
                   </div>
                 </div>
@@ -340,11 +369,9 @@ const Verify = () => {
                 <AlertCircle className="w-4 h-4 text-muted-foreground flex-shrink-0 mt-0.5" />
                 <p className="text-xs text-muted-foreground">
                   <span className="font-medium text-foreground">
-                    {isOcrEnabled ? "PDF & Image Upload + OCR Supported." : "PDF & Image Upload Supported."}
+                    Cryptographic &amp; Registry Verification.
                   </span>{" "}
-                  {isOcrEnabled
-                    ? "Upload a PDF or image (PNG, JPG, WEBP, GIF, BMP) up to 10MB to automatically extract text and certificate details."
-                    : "Upload your certificate as a PDF or image (PNG, JPG, WEBP, GIF, BMP) up to 10MB."}
+                  Your file SHA-256 hash and credential ID are validated server-side against institutional records.
                 </p>
               </div>
             </div>
@@ -377,7 +404,7 @@ const Verify = () => {
               </span>
               <span className="flex items-center gap-1.5">
                 <Shield className="w-3.5 h-3.5 text-primary" />
-                Database Verified
+                Server Verified
               </span>
             </div>
           </MotionReveal>

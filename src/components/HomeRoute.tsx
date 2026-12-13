@@ -8,7 +8,7 @@ export function HomeRoute() {
   const { user, role, loading, recovering } = useAuth();
 
   if (user && !recovering) {
-    if (loading || !role) {
+    if (loading) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-background">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
@@ -16,7 +16,9 @@ export function HomeRoute() {
       );
     }
 
-    return <Navigate to={getDashboardPath(role)} replace />;
+    if (role) {
+      return <Navigate to={getDashboardPath(role)} replace />;
+    }
   }
 
   return <Index />;

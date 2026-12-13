@@ -1,199 +1,175 @@
 // @ts-nocheck
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
+import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { z } from "https://deno.land/x/zod@v3.23.8/mod.ts";
+import { buildCorsHeaders } from "../_shared/cors.ts";
+import { enforceRateLimit, extractClientIp, sha256Hex } from "../_shared/security.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const PublicVerifySchema = z.union([
+  z.object({
+    shareToken: z.string().trim().min(16).max(200),
+    certificateId: z.string().trim().max(100).optional(),
+  }),
+  z.object({
+    certificateId: z.string().trim().min(1).max(100),
+    shareToken: z.string().trim().max(200).optional(),
+  }),
+]);
 
-// UUID validation schema
-const CertificateIdSchema = z.object({
-  certificateId: z.string().trim().min(1).max(100),
-});
-
-// Rate limiting configuration for public endpoint
 const RATE_LIMIT_CONFIG = {
-  maxRequests: 20,        // 20 requests per 5 minutes
-  windowMs: 5 * 60 * 1000, // 5 minutes
-  keyPrefix: 'public-verify'
+  maxRequests: 20,
+  windowMs: 5 * 60 * 1000,
+  keyPrefix: "public-verify",
 };
-
-// Check rate limit using database
-async function checkRateLimit(
-  identifier: string,
-  config: typeof RATE_LIMIT_CONFIG,
-  supabaseAdmin: any
-): Promise<{ allowed: boolean; remaining: number; resetTime: number }> {
-  const key = `${config.keyPrefix}:${identifier}`;
-  const now = Date.now();
-  const windowStart = now - config.windowMs;
-  const resetTime = now + config.windowMs;
-  
-  const { data: existing } = await supabaseAdmin
-    .from('rate_limits')
-    .select('count, window_start')
-    .eq('key', key)
-    .maybeSingle();
-  
-  if (!existing || existing.window_start < windowStart) {
-    // New window - reset or create entry
-    await supabaseAdmin.from('rate_limits').upsert({
-      key,
-      count: 1,
-      window_start: now,
-      updated_at: new Date().toISOString()
-    });
-    return { allowed: true, remaining: config.maxRequests - 1, resetTime };
-  }
-  
-  if (existing.count >= config.maxRequests) {
-    return { allowed: false, remaining: 0, resetTime: existing.window_start + config.windowMs };
-  }
-  
-  await supabaseAdmin.from('rate_limits').update({
-    count: existing.count + 1,
-    updated_at: new Date().toISOString()
-  }).eq('key', key);
-  
-  return { 
-    allowed: true, 
-    remaining: config.maxRequests - existing.count - 1,
-    resetTime: existing.window_start + config.windowMs
-  };
-}
 
 serve(async (req) => {
-  // Handle CORS preflight requests
+  const corsHeaders = buildCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
+  if (req.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
   try {
-    // Create Supabase client with service role for rate limiting and queries
-    const supabaseAdmin = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !serviceKey) {
+      return new Response(JSON.stringify({ error: "Service unavailable" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const supabaseAdmin = createClient(supabaseUrl, serviceKey);
+
+    const ipHash = await sha256Hex(extractClientIp(req));
+    const rateLimitResult = await enforceRateLimit(
+      supabaseAdmin,
+      `${RATE_LIMIT_CONFIG.keyPrefix}:${ipHash}`,
+      RATE_LIMIT_CONFIG.windowMs,
+      RATE_LIMIT_CONFIG.maxRequests
     );
 
-    // Get client IP for rate limiting
-    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 
-               req.headers.get('x-real-ip') || 
-               'unknown';
-    
-    // Check rate limit
-    const rateLimitResult = await checkRateLimit(ip, RATE_LIMIT_CONFIG, supabaseAdmin);
     if (!rateLimitResult.allowed) {
-      console.log(`Rate limit exceeded for IP: ${ip}`);
       return new Response(
-        JSON.stringify({ error: 'Too many requests. Please try again later.' }),
-        { 
-          status: 429, 
-          headers: { 
-            ...corsHeaders, 
+        JSON.stringify({ error: "Too many requests. Please try again later." }),
+        {
+          status: 429,
+          headers: {
+            ...corsHeaders,
             "Content-Type": "application/json",
             "X-RateLimit-Limit": String(RATE_LIMIT_CONFIG.maxRequests),
             "X-RateLimit-Remaining": "0",
-            "X-RateLimit-Reset": String(rateLimitResult.resetTime)
-          } 
+            "X-RateLimit-Reset": String(rateLimitResult.resetTime),
+          },
         }
       );
     }
 
-    // Parse and validate request body
-    let body;
+    let body: unknown;
     try {
       body = await req.json();
     } catch {
-      return new Response(
-        JSON.stringify({ error: "Invalid request body" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    const validated = CertificateIdSchema.safeParse(body);
-    if (!validated.success) {
-      return new Response(
-        JSON.stringify({ error: "Invalid certificate ID format" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    const { certificateId } = validated.data;
-    console.log(`Public verification request for certificate: ${certificateId}`);
-
-    // Fetch only public-safe certificate info
-    const isUuid = z.string().uuid().safeParse(certificateId).success;
-    const { data: certificate, error } = isUuid
-      ? await supabaseAdmin
-        .from("certificates")
-        .select("id, title, issuer, verification_status, issue_date, created_at")
-        .eq("id", certificateId)
-        .maybeSingle()
-      : { data: null, error: null };
-
-    if (error) {
-      return new Response(JSON.stringify({ error: "Failed to verify certificate" }), {
-        status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      return new Response(JSON.stringify({ error: "Invalid request body" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    if (!certificate) {
-      const { data: issued, error: issuedError } = await supabaseAdmin
-        .from("issued_certificates")
-        .select("certificate_id, course_name, issue_date, issued_at")
-        .eq("certificate_id", certificateId)
-        .maybeSingle();
-
-      const headers = { ...corsHeaders, "Content-Type": "application/json" };
-      if (issuedError) {
-        return new Response(JSON.stringify({ error: "Failed to verify certificate" }), { status: 500, headers });
-      }
-      if (!issued) {
-        return new Response(JSON.stringify({ found: false, message: "No certificate found with this ID" }), { headers });
-      }
-      return new Response(JSON.stringify({
-        found: true,
-        certificate: {
-          id: issued.certificate_id,
-          title: issued.course_name,
-          issuer: "Issuing institution",
-          status: "verified",
-          issueDate: issued.issue_date,
-          verifiedAt: issued.issued_at,
-        },
-      }), { headers });
+    const validated = PublicVerifySchema.safeParse(body);
+    if (!validated.success) {
+      return new Response(JSON.stringify({ error: "Invalid verification parameters" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
-    console.log(`Certificate found: ${certificate.title} - Status: ${certificate.verification_status}`);
+    const headers = {
+      ...corsHeaders,
+      "Content-Type": "application/json",
+      "X-RateLimit-Remaining": String(rateLimitResult.remaining),
+    };
+
+    // Path 1: Scoped, expiring, revocable candidate verification share token (atomic RPC)
+    if (validated.data.shareToken) {
+      const tokenHash = await sha256Hex(validated.data.shareToken);
+      const { data: rows, error: rpcErr } = await supabaseAdmin.rpc("consume_verification_share", {
+        p_token_hash: tokenHash,
+        p_ip_hash: ipHash,
+      });
+
+      if (rpcErr) {
+        return new Response(JSON.stringify({ error: "Verification failed" }), { status: 500, headers });
+      }
+
+      const row = Array.isArray(rows) ? rows[0] : null;
+      if (!row || !row.found) {
+        return new Response(
+          JSON.stringify({ found: false, message: "Verification link is invalid, expired, or revoked." }),
+          { headers }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          found: true,
+          certificate: {
+            id: row.certificate_id,
+            title: row.title,
+            issuer: row.issuer,
+            status: row.status,
+            issueDate: row.issue_date,
+            verifiedAt: row.verified_at,
+          },
+        }),
+        { headers }
+      );
+    }
+
+    // Path 2: Public lookup strictly against official issued_certificates (no candidate PII returned)
+    const certificateId = validated.data.certificateId!;
+    const { data: issued, error: issuedError } = await supabaseAdmin
+      .from("issued_certificates")
+      .select("certificate_id, course_name, issue_date, issued_at, revoked_at, expires_at")
+      .eq("certificate_id", certificateId)
+      .maybeSingle();
+
+    if (issuedError) {
+      return new Response(JSON.stringify({ error: "Failed to verify certificate" }), { status: 500, headers });
+    }
+
+    if (!issued) {
+      return new Response(JSON.stringify({ found: false, message: "No certificate found with this ID" }), { headers });
+    }
+
+    const isRevoked = Boolean(issued.revoked_at);
+    const isExpired = Boolean(issued.expires_at && new Date(issued.expires_at) < new Date());
+    const status = isRevoked ? "revoked" : isExpired ? "expired" : "verified";
 
     return new Response(
       JSON.stringify({
         found: true,
         certificate: {
-          id: certificate.id,
-          title: certificate.title,
-          issuer: certificate.issuer,
-          status: certificate.verification_status,
-          issueDate: certificate.issue_date,
-          verifiedAt: certificate.created_at,
-        }
+          id: issued.certificate_id,
+          title: issued.course_name,
+          issuer: "Issuing institution",
+          status,
+          issueDate: issued.issue_date,
+          verifiedAt: issued.issued_at,
+        },
       }),
-      { 
-        headers: { 
-          ...corsHeaders, 
-          "Content-Type": "application/json",
-          "X-RateLimit-Remaining": String(rateLimitResult.remaining)
-        } 
-      }
+      { headers }
     );
-
-  } catch (error) {
-    console.error("Error in public-verify:", error);
-    return new Response(
-      JSON.stringify({ error: "Verification failed" }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+  } catch {
+    console.error("Error in public-verify");
+    return new Response(JSON.stringify({ error: "Verification failed" }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   }
 });

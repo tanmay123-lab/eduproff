@@ -1,34 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import {
-  verifyCertificateById,
-  saveLocalIssuedCertificate,
-} from "@/services/certificateVerificationService";
+import { verifyCertificateById } from "@/services/certificateVerificationService";
 
 const mockInvoke = vi.fn();
-const mockMaybeSingle = vi.fn();
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     functions: {
       invoke: (...args: unknown[]) => mockInvoke(...args),
     },
-    from: vi.fn(() => ({
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      maybeSingle: (...args: unknown[]) => mockMaybeSingle(...args),
-    })),
   },
 }));
 
-describe("verifyCertificateById", () => {
+describe("verifyCertificateById (server-enforced, fail-closed)", () => {
   beforeEach(() => {
     localStorage.clear();
     mockInvoke.mockReset();
-    mockMaybeSingle.mockReset();
-    mockMaybeSingle.mockResolvedValue({ data: null, error: null });
   });
 
-  it("returns verified when verify-certificate succeeds, even for local fallback users", async () => {
+  it("returns verified when verify-certificate confirms authenticity", async () => {
     mockInvoke.mockResolvedValueOnce({
       data: {
         status: "verified",
@@ -41,17 +30,38 @@ describe("verifyCertificateById", () => {
       error: null,
     });
 
-    const result = await verifyCertificateById("EDU-2025-001", { isLocalUser: true });
+    const result = await verifyCertificateById("EDU-2025-001", {
+      userCertificateId: "cert-uuid-1",
+      fileSha256: "a".repeat(64),
+    });
 
     expect(mockInvoke).toHaveBeenCalledWith("verify-certificate", {
-      body: { certificate_id: "EDU-2025-001" },
+      body: {
+        certificate_id: "EDU-2025-001",
+        user_certificate_id: "cert-uuid-1",
+        file_sha256: "a".repeat(64),
+      },
     });
     expect(result.status).toBe("verified");
     expect(result.trust_score).toBe(100);
     expect(result.course_name).toBe("Data Science");
   });
 
-  it("returns not_found with 0 trust score when verify-certificate does not find the ID", async () => {
+  it("returns not_found with 0 trust score even if localStorage contains forged records", async () => {
+    localStorage.setItem(
+      "eduproof_local_issued_certs",
+      JSON.stringify([
+        {
+          certificate_id: "FAKE-999",
+          student_name: "Forger",
+          course_name: "PhD Everything",
+          issue_date: "2026-01-01",
+          institution_id: "usr_fake",
+          issued_at: "2026-01-01T00:00:00Z",
+        },
+      ])
+    );
+
     mockInvoke.mockResolvedValueOnce({
       data: {
         status: "not_found",
@@ -61,15 +71,56 @@ describe("verifyCertificateById", () => {
       error: null,
     });
 
-    const result = await verifyCertificateById("FAKE-999", { isLocalUser: true });
+    const result = await verifyCertificateById("FAKE-999");
 
     expect(result.status).toBe("not_found");
     expect(result.trust_score).toBe(0);
   });
 
-  it("falls back to public-verify when verify-certificate is unavailable", async () => {
+  it("surfaces inconclusive, revoked, and tampered server statuses without forcing verified", async () => {
+    mockInvoke.mockResolvedValueOnce({
+      data: {
+        status: "inconclusive",
+        trust_score: 100, // Even if a buggy payload sent 100, client must keep 0 for non-verified
+        message: "Identity confirmation inconclusive",
+      },
+      error: null,
+    });
+
+    const inc = await verifyCertificateById("EDU-1");
+    expect(inc.status).toBe("inconclusive");
+    expect(inc.trust_score).toBe(0);
+
+    mockInvoke.mockResolvedValueOnce({
+      data: {
+        status: "revoked",
+        trust_score: 0,
+        message: "Revoked by issuing institution",
+      },
+      error: null,
+    });
+
+    const rev = await verifyCertificateById("EDU-2");
+    expect(rev.status).toBe("revoked");
+    expect(rev.trust_score).toBe(0);
+  });
+
+  it("fails closed when authenticated verification is required and verify-certificate is unreachable", async () => {
+    mockInvoke.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    const result = await verifyCertificateById("EDU-2025-001", {
+      userCertificateId: "cert-uuid-1",
+      requireAuthenticated: true,
+    });
+
+    expect(mockInvoke).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe("unavailable");
+    expect(result.trust_score).toBe(0);
+  });
+
+  it("falls back to public-verify only for non-portfolio lookups and fails closed if unreachable", async () => {
     mockInvoke
-      .mockRejectedValueOnce(new Error("Function not deployed"))
+      .mockRejectedValueOnce(new Error("Unauthorized"))
       .mockResolvedValueOnce({
         data: {
           found: false,
@@ -88,34 +139,5 @@ describe("verifyCertificateById", () => {
     });
     expect(result.status).toBe("not_found");
     expect(result.trust_score).toBe(0);
-  });
-
-  it("never returns a false-positive verified result when backend is unreachable", async () => {
-    mockInvoke.mockRejectedValue(new TypeError("Failed to fetch"));
-
-    const result = await verifyCertificateById("ANY-RANDOM-ID", { isLocalUser: true });
-
-    expect(result.status).toBe("unavailable");
-    expect(result.trust_score).toBe(0);
-  });
-
-  it("verifies locally issued certificates and rejects non-matching IDs offline", async () => {
-    mockInvoke.mockRejectedValue(new TypeError("Failed to fetch"));
-
-    saveLocalIssuedCertificate({
-      certificate_id: "EDU-LOCAL-101",
-      student_name: "Tanmay",
-      course_name: "B.Tech CS",
-      issue_date: "2026-01-15",
-      institution_id: "usr_inst_1",
-    });
-
-    const validResult = await verifyCertificateById("EDU-LOCAL-101", { isLocalUser: true });
-    expect(validResult.status).toBe("verified");
-    expect(validResult.trust_score).toBe(100);
-
-    const invalidResult = await verifyCertificateById("EDU-FAKE-404", { isLocalUser: true });
-    expect(invalidResult.status).toBe("not_found");
-    expect(invalidResult.trust_score).toBe(0);
   });
 });

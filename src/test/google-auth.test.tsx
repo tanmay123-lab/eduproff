@@ -5,12 +5,14 @@ import { MemoryRouter } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 
 const mockSignInWithOAuth = vi.fn();
+const mockGetSession = vi.fn();
 
 vi.mock("@/integrations/supabase/client", () => ({
   SUPABASE_URL: "https://example.supabase.co",
   SUPABASE_PUBLISHABLE_KEY: "test-key",
   supabase: {
     auth: {
+      getSession: (...args: unknown[]) => mockGetSession(...args),
       onAuthStateChange: vi.fn(() => ({
         data: { subscription: { unsubscribe: vi.fn() } },
       })),
@@ -21,30 +23,36 @@ vi.mock("@/integrations/supabase/client", () => ({
     },
     from: vi.fn(() => ({
       select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+      eq: vi.fn().mockResolvedValue({ data: [], error: null }),
     })),
   },
 }));
 
 function GoogleAuthHarness() {
   const { user, role, signInWithGoogle } = useAuth();
+  const [lastError, setLastError] = [
+    undefined as string | undefined,
+    vi.fn(),
+  ];
+  void lastError;
   return (
     <div>
       <div data-testid="user-email">{user?.email ?? "none"}</div>
       <div data-testid="user-role">{role ?? "none"}</div>
-      <button onClick={() => void signInWithGoogle("recruiter")}>Google Sign In</button>
+      <button onClick={() => void signInWithGoogle()}>Google Sign In</button>
     </div>
   );
 }
 
-describe("signInWithGoogle", () => {
+describe("signInWithGoogle (fail-closed)", () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
     mockSignInWithOAuth.mockReset();
+    mockGetSession.mockReset();
+    mockGetSession.mockResolvedValue({ data: { session: null }, error: null });
   });
 
   afterEach(() => {
@@ -52,87 +60,107 @@ describe("signInWithGoogle", () => {
     vi.restoreAllMocks();
   });
 
-  it("falls back to an offline demo Google session when Supabase is unreachable", async () => {
+  it("fails closed when Supabase is unreachable instead of creating a demo Google session", async () => {
     globalThis.fetch = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
 
-    render(
-      <MemoryRouter>
-        <AuthProvider>
-          <GoogleAuthHarness />
-        </AuthProvider>
-      </MemoryRouter>
-    );
-
-    fireEvent.click(screen.getByText("Google Sign In"));
-
-    await waitFor(() => {
-      expect(screen.getByTestId("user-email")).toHaveTextContent("demo.google@eduproof.app");
-      expect(screen.getByTestId("user-role")).toHaveTextContent("candidate");
-    });
-    const saved = JSON.parse(localStorage.getItem("eduproof_active_session") || "{}") as {
-      user?: { email_confirmed_at?: string };
-    };
-    expect(saved.user?.email_confirmed_at).toBeTruthy();
-    expect(mockSignInWithOAuth).not.toHaveBeenCalled();
-  });
-
-  it("falls back to an offline demo Google session on Safari Load failed errors", async () => {
-    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError("Load failed"));
-
-    render(
-      <MemoryRouter>
-        <AuthProvider>
-          <GoogleAuthHarness />
-        </AuthProvider>
-      </MemoryRouter>
-    );
-
-    fireEvent.click(screen.getByText("Google Sign In"));
-
-    await waitFor(() => {
-      expect(screen.getByTestId("user-email")).toHaveTextContent("demo.google@eduproof.app");
-      expect(screen.getByTestId("user-role")).toHaveTextContent("candidate");
-    });
-    expect(mockSignInWithOAuth).not.toHaveBeenCalled();
-  });
-
-  it("marks restored offline demo sessions without email_confirmed_at as verified", async () => {
-    localStorage.setItem(
-      "eduproof_active_session",
-      JSON.stringify({
-        access_token: "local_jwt_1",
-        token_type: "bearer",
-        expires_in: 86400,
-        refresh_token: "local_refresh_1",
-        user: {
-          id: "usr_legacy_123",
-          email: "admin@example.com",
-          created_at: "2026-12-01T00:00:00.000Z",
-          app_metadata: { provider: "email" },
-          user_metadata: {},
-          aud: "authenticated",
-          role: "authenticated",
-        },
-      })
-    );
-    localStorage.setItem("eduproof_active_role", "candidate");
-
-    function ConfirmedReader() {
-      const { user } = useAuth();
-      return <div data-testid="confirmed">{user?.email_confirmed_at ?? "none"}</div>;
+    let result: { error: Error | null } | undefined;
+    function Harness() {
+      const { user, role, signInWithGoogle } = useAuth();
+      return (
+        <div>
+          <div data-testid="user-email">{user?.email ?? "none"}</div>
+          <div data-testid="user-role">{role ?? "none"}</div>
+          <button
+            onClick={async () => {
+              result = await signInWithGoogle();
+            }}
+          >
+            Google Sign In
+          </button>
+        </div>
+      );
     }
 
     render(
       <MemoryRouter>
         <AuthProvider>
-          <ConfirmedReader />
+          <Harness />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByText("Google Sign In"));
+
+    await waitFor(() => {
+      expect(result?.error).toBeTruthy();
+    });
+    expect(screen.getByTestId("user-email")).toHaveTextContent("none");
+    expect(screen.getByTestId("user-role")).toHaveTextContent("none");
+    expect(localStorage.getItem("eduproof_active_session")).toBeNull();
+    expect(mockSignInWithOAuth).not.toHaveBeenCalled();
+  });
+
+  it("fails closed on Safari Load failed errors", async () => {
+    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError("Load failed"));
+
+    let result: { error: Error | null } | undefined;
+    function Harness() {
+      const { user, signInWithGoogle } = useAuth();
+      return (
+        <div>
+          <div data-testid="user-email">{user?.email ?? "none"}</div>
+          <button
+            onClick={async () => {
+              result = await signInWithGoogle();
+            }}
+          >
+            Google Sign In
+          </button>
+        </div>
+      );
+    }
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <Harness />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByText("Google Sign In"));
+
+    await waitFor(() => {
+      expect(result?.error).toBeTruthy();
+    });
+    expect(screen.getByTestId("user-email")).toHaveTextContent("none");
+    expect(mockSignInWithOAuth).not.toHaveBeenCalled();
+  });
+
+  it("clears legacy localStorage demo sessions on mount and refuses to restore them", async () => {
+    localStorage.setItem(
+      "eduproof_active_session",
+      JSON.stringify({
+        access_token: "local_jwt_1",
+        user: { id: "usr_legacy_123", email: "admin@example.com" },
+      })
+    );
+    localStorage.setItem("eduproof_active_role", "recruiter");
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <GoogleAuthHarness />
         </AuthProvider>
       </MemoryRouter>
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("confirmed")).toHaveTextContent("2026-12-01T00:00:00.000Z");
+      expect(screen.getByTestId("user-email")).toHaveTextContent("none");
+      expect(screen.getByTestId("user-role")).toHaveTextContent("none");
     });
+    expect(localStorage.getItem("eduproof_active_session")).toBeNull();
+    expect(localStorage.getItem("eduproof_active_role")).toBeNull();
   });
 
   it("returns a descriptive error when Supabase is reachable but Google provider is disabled", async () => {
@@ -142,7 +170,7 @@ describe("signInWithGoogle", () => {
       json: async () => ({ external: { google: false } }),
     } as Response);
 
-    let result: { error: Error | null; offlineFallback?: boolean } | undefined;
+    let result: { error: Error | null } | undefined;
     function ResultReader() {
       const { signInWithGoogle } = useAuth();
       return (
@@ -168,7 +196,6 @@ describe("signInWithGoogle", () => {
 
     await waitFor(() => {
       expect(result?.error?.message).toContain("Google sign-in is not enabled");
-      expect(result?.offlineFallback).toBe(false);
     });
     expect(mockSignInWithOAuth).not.toHaveBeenCalled();
   });

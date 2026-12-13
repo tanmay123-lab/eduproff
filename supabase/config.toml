@@ -1,10 +1,15 @@
+# Pending confirmation: verify canonical production project ref
+# (wvkdgckgylgadailwnte vs whmugoeeqpcefazonuhk) in Vercel & Supabase Dashboard before deploying.
 project_id = "wvkdgckgylgadailwnte"
 
+[functions.admin-action]
+verify_jwt = true
+
 [functions.verify-certificate]
-verify_jwt = false
+verify_jwt = true
 
 [functions.public-verify]
 verify_jwt = false
 
 [functions.assign-role]
-verify_jwt = false
+verify_jwt = true

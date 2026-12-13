@@ -10,6 +10,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCertificates } from "@/hooks/useCertificates";
 import { CertificateCard } from "@/components/student/CertificateCard";
 import { NotificationsPanel } from "@/components/student/NotificationsPanel";
+import { ConsentManagerPanel } from "@/components/student/ConsentManagerPanel";
+import { RoleRequestPanel } from "@/components/student/RoleRequestPanel";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -18,19 +20,12 @@ const Student = () => {
   const { certificates, loading, deleteCertificate } = useCertificates();
   const [myCertificateId, setMyCertificateId] = useState("");
   const [isResending, setIsResending] = useState(false);
+  const [privacyRefreshKey, setPrivacyRefreshKey] = useState(0);
   const userName = user?.email?.split("@")[0] || "Achiever";
-  const isOfflineDemoUser = Boolean(user?.id?.startsWith("usr_"));
-  const isEmailVerified = Boolean(
-    user?.email_confirmed_at || isOfflineDemoUser || user?.app_metadata?.provider === "google"
-  );
+  const isEmailVerified = Boolean(user?.email_confirmed_at);
 
   const handleResendVerification = async () => {
     if (!user?.email) return;
-
-    if (isOfflineDemoUser) {
-      toast.info("Offline demo session does not require email verification.");
-      return;
-    }
 
     setIsResending(true);
     try {
@@ -242,7 +237,7 @@ const Student = () => {
       </section>
 
       {/* Verified Certificates */}
-      <section id="certificates" className="py-12 pb-24">
+      <section id="certificates" className="py-12 pb-12">
         <div className="container mx-auto px-4">
           <MotionReveal variant="up" className="flex items-center justify-between mb-8">
             <div>
@@ -272,6 +267,7 @@ const Student = () => {
                   <CertificateCard 
                     certificate={cert} 
                     onDelete={handleDelete}
+                    onShareCreated={() => setPrivacyRefreshKey((k) => k + 1)}
                   />
                 </MotionReveal>
               ))}
@@ -292,6 +288,14 @@ const Student = () => {
               </Button>
             </div>
           )}
+        </div>
+      </section>
+
+      {/* Privacy, Consent & Role Elevation Requests */}
+      <section className="pb-24">
+        <div className="container mx-auto px-4 grid lg:grid-cols-2 gap-6">
+          <ConsentManagerPanel certificates={certificates} refreshKey={privacyRefreshKey} />
+          <RoleRequestPanel />
         </div>
       </section>
     </Layout>

@@ -12,6 +12,7 @@ export interface UploadedCertificate {
   title: string;
   issuer: string;
   certificateId: string;
+  hasInstitutionalCode: boolean;
   issueDate: string;
   uploadedAt: string;
   certificateUrl: string | null;
@@ -20,7 +21,6 @@ export interface UploadedCertificate {
   trustScore: number;
   verificationMessage: string;
   checks: CertificateCheck[];
-  isSample?: boolean;
 }
 
 export interface StudentCandidate {
@@ -36,7 +36,6 @@ export interface StudentCandidate {
   genuineCount: number;
   notGenuineCount: number;
   pendingCount: number;
-  isSample?: boolean;
 }
 
 export interface ResolvedCertificateFile {
@@ -57,7 +56,13 @@ function getInitials(name: string): string {
 export function mapVerificationStatusToAuthenticity(status: string | null | undefined): AuthenticityStatus {
   const normalized = (status || "pending").toLowerCase().trim();
   if (normalized === "verified" || normalized === "genuine") return "genuine";
-  if (normalized === "failed" || normalized === "invalid" || normalized === "not_found" || normalized === "not_genuine") {
+  if (
+    normalized === "failed" ||
+    normalized === "invalid" ||
+    normalized === "revoked" ||
+    normalized === "not_found" ||
+    normalized === "not_genuine"
+  ) {
     return "not_genuine";
   }
   return "pending";
@@ -73,14 +78,14 @@ function buildChecks(authenticity: AuthenticityStatus, issuer: string): Certific
   }
   if (authenticity === "not_genuine") {
     return [
-      { label: `Institutional Registry Match: Not found at ${issuer}`, passed: false },
+      { label: `Institutional Registry Match: Not confirmed at ${issuer}`, passed: false },
       { label: "Authenticity Seal / ID Validation: Failed", passed: false },
       { label: "Uploaded Document Logged for Recruiter Audit", passed: true },
     ];
   }
   return [
     { label: "Uploaded Document Received & Stored", passed: true },
-    { label: `Institutional Registry Confirmation (${issuer}): Pending`, passed: false },
+    { label: `Institutional Registry Confirmation (${issuer}): Pending or Inconclusive`, passed: false },
   ];
 }
 
@@ -91,15 +96,14 @@ function defaultMessageForAuthenticity(authenticity: AuthenticityStatus): string
   if (authenticity === "not_genuine") {
     return "Flagged as not genuine: certificate record could not be authenticated with the issuing institution.";
   }
-  return "Verification in progress — awaiting final institutional confirmation.";
+  return "Verification pending or inconclusive — authenticity not yet established.";
 }
 
 function computeStudentSummary(
   id: string,
   name: string,
   email: string | null,
-  certificates: UploadedCertificate[],
-  isSample = false
+  certificates: UploadedCertificate[]
 ): StudentCandidate {
   const genuineCount = certificates.filter((c) => c.authenticity === "genuine").length;
   const notGenuineCount = certificates.filter((c) => c.authenticity === "not_genuine").length;
@@ -134,161 +138,8 @@ function computeStudentSummary(
     genuineCount,
     notGenuineCount,
     pendingCount,
-    isSample,
   };
 }
-
-const SAMPLE_STUDENTS: StudentCandidate[] = [
-  computeStudentSummary(
-    "sample-stu-1",
-    "Aarav Sharma",
-    "aarav.sharma@iitd.ac.in",
-    [
-      {
-        id: "sample-cert-1a",
-        title: "B.Tech Computer Science & Engineering (Honors)",
-        issuer: "Indian Institute of Technology (IIT) Delhi",
-        certificateId: "EDU-IITD-2025-0842",
-        issueDate: "2025-06-15",
-        uploadedAt: "2026-02-14T10:15:00Z",
-        certificateUrl: null,
-        rawStatus: "verified",
-        authenticity: "genuine",
-        trustScore: 99,
-        verificationMessage: "Confirmed directly against IIT Delhi academic registrar issuance table.",
-        checks: buildChecks("genuine", "IIT Delhi"),
-        isSample: true,
-      },
-      {
-        id: "sample-cert-1b",
-        title: "Distributed Systems Specialization",
-        issuer: "NPTEL / IIT Madras",
-        certificateId: "EDU-NPTEL-2025-4410",
-        issueDate: "2025-03-20",
-        uploadedAt: "2026-02-12T08:30:00Z",
-        certificateUrl: null,
-        rawStatus: "verified",
-        authenticity: "genuine",
-        trustScore: 97,
-        verificationMessage: "Verified authentic via NPTEL credential registry.",
-        checks: buildChecks("genuine", "NPTEL / IIT Madras"),
-        isSample: true,
-      },
-    ],
-    true
-  ),
-  computeStudentSummary(
-    "sample-stu-2",
-    "Vikramaditya Mehta",
-    "vikram.mehta@example.edu",
-    [
-      {
-        id: "sample-cert-2a",
-        title: "MBA Executive Leadership & Finance",
-        issuer: "IIM Ahmedabad (Claimed)",
-        certificateId: "FAKE-IIMA-2024-9012",
-        issueDate: "2024-05-10",
-        uploadedAt: "2026-02-18T14:20:00Z",
-        certificateUrl: null,
-        rawStatus: "failed",
-        authenticity: "not_genuine",
-        trustScore: 14,
-        verificationMessage:
-          "Not Genuine: Certificate ID FAKE-IIMA-2024-9012 does not exist in IIM Ahmedabad's issued_certificates registry.",
-        checks: buildChecks("not_genuine", "IIM Ahmedabad"),
-        isSample: true,
-      },
-    ],
-    true
-  ),
-  computeStudentSummary(
-    "sample-stu-3",
-    "Ananya Verma",
-    "ananya.v@iisc.ac.in",
-    [
-      {
-        id: "sample-cert-3a",
-        title: "M.Sc Computational Data Science",
-        issuer: "Indian Institute of Science (IISc) Bengaluru",
-        certificateId: "EDU-IISC-2025-0199",
-        issueDate: "2025-07-01",
-        uploadedAt: "2026-02-10T09:00:00Z",
-        certificateUrl: null,
-        rawStatus: "verified",
-        authenticity: "genuine",
-        trustScore: 98,
-        verificationMessage: "Academic degree authenticated by IISc Academic Office.",
-        checks: buildChecks("genuine", "IISc Bengaluru"),
-        isSample: true,
-      },
-      {
-        id: "sample-cert-3b",
-        title: "AWS Certified Machine Learning – Specialty",
-        issuer: "Amazon Web Services",
-        certificateId: "AWS-MLS-8821-UNVERIFIED",
-        issueDate: "2025-09-12",
-        uploadedAt: "2026-02-11T11:45:00Z",
-        certificateUrl: null,
-        rawStatus: "failed",
-        authenticity: "not_genuine",
-        trustScore: 22,
-        verificationMessage:
-          "Not Genuine: Credential ID could not be validated with AWS Training & Certification.",
-        checks: buildChecks("not_genuine", "Amazon Web Services"),
-        isSample: true,
-      },
-    ],
-    true
-  ),
-  computeStudentSummary(
-    "sample-stu-4",
-    "Rohan Patel",
-    "rohan.patel@mu.ac.in",
-    [
-      {
-        id: "sample-cert-4a",
-        title: "B.E. Information Technology",
-        issuer: "University of Mumbai",
-        certificateId: "EDU-MU-2025-9931",
-        issueDate: "2025-05-25",
-        uploadedAt: "2026-02-19T16:10:00Z",
-        certificateUrl: null,
-        rawStatus: "pending",
-        authenticity: "pending",
-        trustScore: 58,
-        verificationMessage: "Uploaded certificate is queued for registrar confirmation.",
-        checks: buildChecks("pending", "University of Mumbai"),
-        isSample: true,
-      },
-    ],
-    true
-  ),
-  computeStudentSummary(
-    "sample-stu-5",
-    "Priya Nair",
-    "priya.nair@nid.edu",
-    [
-      {
-        id: "sample-cert-5a",
-        title: "B.Des Product & Interaction Design",
-        issuer: "National Institute of Design (NID) Ahmedabad",
-        certificateId: "EDU-NID-2025-0418",
-        issueDate: "2025-04-18",
-        uploadedAt: "2026-02-15T12:00:00Z",
-        certificateUrl: null,
-        rawStatus: "verified",
-        authenticity: "genuine",
-        trustScore: 97,
-        verificationMessage: "Verified authentic against Ministry of Education / NID registry.",
-        checks: buildChecks("genuine", "NID Ahmedabad"),
-        isSample: true,
-      },
-    ],
-    true
-  ),
-];
-
-export const getSampleStudents = (): StudentCandidate[] => SAMPLE_STUDENTS;
 
 const SHORTLIST_KEY = "eduproof_recruiter_shortlist";
 
@@ -322,61 +173,30 @@ interface RawCertificateRow {
   issuer: string;
   issue_date: string | null;
   certificate_url: string | null;
+  certificate_code?: string | null;
+  trust_score?: number | null;
   verification_status: string;
   verification_message: string | null;
   created_at: string;
 }
 
-function readOfflineLocalStudentCertificates(): RawCertificateRow[] {
-  const rows: RawCertificateRow[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key || !key.startsWith("eduproof_local_certs_")) continue;
-      const raw = localStorage.getItem(key);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw) as RawCertificateRow[];
-      if (Array.isArray(parsed)) {
-        rows.push(...parsed);
-      }
-    }
-  } catch {
-    // Ignore storage parse failures
-  }
-  return rows;
-}
-
-function readOfflineProfileHints(): Map<string, { full_name: string | null; email: string | null }> {
-  const hints = new Map<string, { full_name: string | null; email: string | null }>();
-  try {
-    const raw = localStorage.getItem("eduproof_active_session");
-    if (raw) {
-      const parsed = JSON.parse(raw) as {
-        user?: { id?: string; email?: string; user_metadata?: { full_name?: string } };
-      };
-      if (parsed?.user?.id) {
-        hints.set(parsed.user.id, {
-          full_name: parsed.user.user_metadata?.full_name || parsed.user.email?.split("@")[0] || null,
-          email: parsed.user.email || null,
-        });
-      }
-    }
-  } catch {
-    // Ignore
-  }
-  return hints;
-}
-
 function mapRawRowToUploadedCertificate(cert: RawCertificateRow): UploadedCertificate {
   const authenticity = mapVerificationStatusToAuthenticity(cert.verification_status);
-  const trustScore = authenticity === "genuine" ? 98 : authenticity === "not_genuine" ? 18 : 55;
+  const trustScore =
+    typeof cert.trust_score === "number"
+      ? cert.trust_score
+      : authenticity === "genuine"
+      ? 100
+      : 0;
   const issuer = cert.issuer || "Issuing Institution";
+  const hasInstitutionalCode = Boolean(cert.certificate_code?.trim());
 
   return {
     id: cert.id,
     title: cert.title || "Uploaded Certificate",
     issuer,
-    certificateId: `EDU-CERT-${cert.id.slice(0, 8).toUpperCase()}`,
+    certificateId: cert.certificate_code?.trim() || "Unassigned",
+    hasInstitutionalCode,
     issueDate: cert.issue_date || cert.created_at,
     uploadedAt: cert.created_at,
     certificateUrl: cert.certificate_url || null,
@@ -385,116 +205,64 @@ function mapRawRowToUploadedCertificate(cert: RawCertificateRow): UploadedCertif
     trustScore,
     verificationMessage: cert.verification_message || defaultMessageForAuthenticity(authenticity),
     checks: buildChecks(authenticity, issuer),
-    isSample: false,
   };
 }
 
-export const fetchRecruiterTalentPool = async (options?: {
-  includeSamplesWhenRealExists?: boolean;
-}): Promise<StudentCandidate[]> => {
-  const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500));
+/**
+ * Fetches candidate credentials explicitly shared with the authenticated recruiter via active consent RLS.
+ * Fails closed to an empty list when unconfigured, unauthorized, or no consented candidates exist.
+ */
+export const fetchRecruiterTalentPool = async (): Promise<StudentCandidate[]> => {
+  try {
+    const { data: certs, error } = await supabase
+      .from("certificates")
+      .select("*")
+      .order("created_at", { ascending: false });
 
-  const queryPromise = (async (): Promise<StudentCandidate[] | null> => {
-    try {
-      const { data: certs, error } = await supabase
-        .from("certificates")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (error) return null;
-
-      const remoteRows = (certs as RawCertificateRow[]) || [];
-      const localRows = readOfflineLocalStudentCertificates();
-      const seenIds = new Set(remoteRows.map((r) => r.id));
-      const combinedRows = [
-        ...remoteRows,
-        ...localRows.filter((r) => !seenIds.has(r.id)),
-      ];
-
-      if (combinedRows.length === 0) return [];
-
-      const userIds = [...new Set(combinedRows.map((c) => c.user_id))];
-      const { data: profiles } = await supabase
-        .from("profiles")
-        .select("user_id, full_name")
-        .in("user_id", userIds);
-
-      const profileMap = new Map<string, string | null>(
-        (profiles || []).map((p) => [p.user_id, p.full_name])
-      );
-      const localHints = readOfflineProfileHints();
-
-      const grouped = new Map<string, RawCertificateRow[]>();
-      for (const row of combinedRows) {
-        const list = grouped.get(row.user_id) || [];
-        list.push(row);
-        grouped.set(row.user_id, list);
-      }
-
-      const students: StudentCandidate[] = [];
-      for (const [userId, userCerts] of grouped.entries()) {
-        const hint = localHints.get(userId);
-        const name =
-          profileMap.get(userId) ||
-          hint?.full_name ||
-          `Student #${userId.slice(0, 6).toUpperCase()}`;
-        const mappedCerts = userCerts.map(mapRawRowToUploadedCertificate);
-        students.push(computeStudentSummary(userId, name, hint?.email || null, mappedCerts, false));
-      }
-
-      return students;
-    } catch {
-      return null;
+    if (error || !certs || certs.length === 0) {
+      return [];
     }
-  })();
 
-  const result = await Promise.race([queryPromise, timeoutPromise]);
+    const remoteRows = certs as RawCertificateRow[];
+    const userIds = [...new Set(remoteRows.map((c) => c.user_id))];
 
-  if (result && result.length > 0) {
-    return options?.includeSamplesWhenRealExists ? [...result, ...SAMPLE_STUDENTS] : result;
-  }
+    const { data: profiles } = await supabase
+      .from("profiles")
+      .select("user_id, full_name")
+      .in("user_id", userIds);
 
-  // Also check offline localStorage directly in case Supabase timed out
-  const localRows = readOfflineLocalStudentCertificates();
-  if (localRows.length > 0) {
-    const localHints = readOfflineProfileHints();
+    const profileMap = new Map<string, string | null>(
+      (profiles || []).map((p) => [p.user_id, p.full_name])
+    );
+
     const grouped = new Map<string, RawCertificateRow[]>();
-    for (const row of localRows) {
+    for (const row of remoteRows) {
       const list = grouped.get(row.user_id) || [];
       list.push(row);
       grouped.set(row.user_id, list);
     }
-    const localStudents: StudentCandidate[] = [];
-    for (const [userId, userCerts] of grouped.entries()) {
-      const hint = localHints.get(userId);
-      const name = hint?.full_name || `Student #${userId.slice(0, 6).toUpperCase()}`;
-      localStudents.push(
-        computeStudentSummary(
-          userId,
-          name,
-          hint?.email || null,
-          userCerts.map(mapRawRowToUploadedCertificate),
-          false
-        )
-      );
-    }
-    if (localStudents.length > 0) {
-      return options?.includeSamplesWhenRealExists
-        ? [...localStudents, ...SAMPLE_STUDENTS]
-        : localStudents;
-    }
-  }
 
-  return SAMPLE_STUDENTS;
+    const students: StudentCandidate[] = [];
+    for (const [userId, userCerts] of grouped.entries()) {
+      const name = profileMap.get(userId) || `Candidate #${userId.slice(0, 6).toUpperCase()}`;
+      const mappedCerts = userCerts.map(mapRawRowToUploadedCertificate);
+      students.push(computeStudentSummary(userId, name, null, mappedCerts));
+    }
+
+    return students;
+  } catch {
+    return [];
+  }
 };
 
 function extractStoragePath(certificateUrl: string): string | null {
   if (!certificateUrl) return null;
-  if (!certificateUrl.startsWith("http") && !certificateUrl.startsWith("data:")) {
-    return certificateUrl.replace(/^\/+/, "");
+  if (/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(pdf|png|jpe?g)$/i.test(certificateUrl)) {
+    return certificateUrl;
   }
   try {
     const urlObj = new URL(certificateUrl);
+    if (urlObj.protocol !== "https:") return null;
     const publicParts = urlObj.pathname.split("/storage/v1/object/public/certificates/");
     if (publicParts.length > 1) return decodeURIComponent(publicParts[1]);
     const signedParts = urlObj.pathname.split("/storage/v1/object/sign/certificates/");
@@ -507,15 +275,29 @@ function extractStoragePath(certificateUrl: string): string | null {
 
 function detectFileKind(urlOrPath: string): ResolvedCertificateFile["kind"] {
   const clean = urlOrPath.split("?")[0].toLowerCase();
-  if (clean.startsWith("data:image/") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(clean)) {
+  if (/\.(png|jpe?g)$/i.test(clean)) {
     return "image";
   }
-  if (clean.startsWith("data:application/pdf") || /\.pdf$/i.test(clean)) {
+  if (/\.pdf$/i.test(clean)) {
     return "pdf";
   }
   return "other";
 }
 
+export function isSafeSignedHttpsUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolves only canonical Supabase storage paths into short-lived signed HTTPS URLs.
+ * Rejects javascript:, data:, or untrusted external URLs to prevent XSS / phishing.
+ */
 export async function resolveCertificateFileUrl(
   certificateUrl: string | null
 ): Promise<ResolvedCertificateFile> {
@@ -523,29 +305,21 @@ export async function resolveCertificateFileUrl(
     return { url: null, kind: "none" };
   }
 
-  if (certificateUrl.startsWith("data:")) {
-    return { url: certificateUrl, kind: detectFileKind(certificateUrl) };
-  }
-
   const storagePath = extractStoragePath(certificateUrl);
   if (!storagePath) {
-    return { url: certificateUrl, kind: detectFileKind(certificateUrl) };
+    return { url: null, kind: "none" };
   }
 
   try {
     const { data, error } = await supabase.storage
       .from("certificates")
-      .createSignedUrl(storagePath, 3600);
+      .createSignedUrl(storagePath, 900);
 
-    if (!error && data?.signedUrl) {
+    if (!error && isSafeSignedHttpsUrl(data?.signedUrl)) {
       return { url: data.signedUrl, kind: detectFileKind(storagePath) };
     }
   } catch {
-    // Fallback if storage signing fails
-  }
-
-  if (certificateUrl.startsWith("http")) {
-    return { url: certificateUrl, kind: detectFileKind(certificateUrl) };
+    // Fail closed if storage signing fails
   }
 
   return { url: null, kind: detectFileKind(storagePath) };

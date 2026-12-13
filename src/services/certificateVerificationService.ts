@@ -1,16 +1,18 @@
 import { supabase } from "@/integrations/supabase/client";
 
-export interface LocalIssuedCertificate {
-  certificate_id: string;
-  student_name: string;
-  course_name: string;
-  issue_date: string;
-  institution_id: string;
-  issued_at: string;
-}
+export type VerificationOutcomeStatus =
+  | "verified"
+  | "not_found"
+  | "inconclusive"
+  | "revoked"
+  | "expired"
+  | "tampered"
+  | "duplicate_claim"
+  | "identity_mismatch"
+  | "unavailable";
 
 export interface CertificateVerificationResponse {
-  status: "verified" | "not_found" | "unavailable";
+  status: VerificationOutcomeStatus;
   trust_score: number;
   message: string;
   course_name?: string;
@@ -19,49 +21,18 @@ export interface CertificateVerificationResponse {
   issuer?: string;
 }
 
-const LOCAL_ISSUED_CERTS_KEY = "eduproof_local_issued_certs";
-
-export const readLocalIssuedCertificates = (): LocalIssuedCertificate[] => {
-  try {
-    const raw = localStorage.getItem(LOCAL_ISSUED_CERTS_KEY);
-    return raw ? (JSON.parse(raw) as LocalIssuedCertificate[]) : [];
-  } catch {
-    return [];
-  }
-};
-
-export const saveLocalIssuedCertificate = (
-  cert: Omit<LocalIssuedCertificate, "issued_at"> & { issued_at?: string }
-): { ok: boolean; duplicate?: boolean; record?: LocalIssuedCertificate } => {
-  const normalizedId = cert.certificate_id.trim();
-  const existing = readLocalIssuedCertificates();
-  if (existing.some((c) => c.certificate_id.trim().toLowerCase() === normalizedId.toLowerCase())) {
-    return { ok: false, duplicate: true };
-  }
-
-  const record: LocalIssuedCertificate = {
-    ...cert,
-    certificate_id: normalizedId,
-    issued_at: cert.issued_at || new Date().toISOString(),
+export interface PublicShareVerificationResponse {
+  found: boolean;
+  message?: string;
+  certificate?: {
+    id: string;
+    title: string;
+    issuer: string;
+    status: string;
+    issueDate: string | null;
+    verifiedAt: string;
   };
-
-  try {
-    localStorage.setItem(LOCAL_ISSUED_CERTS_KEY, JSON.stringify([record, ...existing]));
-    return { ok: true, record };
-  } catch {
-    return { ok: false };
-  }
-};
-
-export const findLocalIssuedCertificate = (certificateId: string): LocalIssuedCertificate | null => {
-  const normalized = certificateId.trim().toLowerCase();
-  if (!normalized) return null;
-  return (
-    readLocalIssuedCertificates().find(
-      (c) => c.certificate_id.trim().toLowerCase() === normalized
-    ) || null
-  );
-};
+}
 
 export const isNetworkOrUnavailableError = (err: unknown): boolean => {
   if (!err) return false;
@@ -82,23 +53,51 @@ export const isNetworkOrUnavailableError = (err: unknown): boolean => {
   );
 };
 
-const verifyViaLocalRecord = (cert: LocalIssuedCertificate): CertificateVerificationResponse => ({
-  status: "verified",
-  trust_score: 100,
-  message: "Verified against institutional issuance record",
-  student_name: cert.student_name,
-  course_name: cert.course_name,
-  issue_date: cert.issue_date,
-});
+export async function computeSha256HexFromBuffer(buffer: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", buffer);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export async function computeFileSha256(file: File): Promise<string> {
+  const buffer = await file.arrayBuffer();
+  return computeSha256HexFromBuffer(buffer);
+}
+
+export async function computeTextSha256(value: string): Promise<string> {
+  const encoded = new TextEncoder().encode(value);
+  return computeSha256HexFromBuffer(encoded.buffer);
+}
+
+const VALID_SERVER_STATUSES = new Set<VerificationOutcomeStatus>([
+  "verified",
+  "not_found",
+  "inconclusive",
+  "revoked",
+  "expired",
+  "tampered",
+  "duplicate_claim",
+  "identity_mismatch",
+]);
 
 /**
- * Verifies a certificate ID against the backend edge functions (`verify-certificate`, `public-verify`),
- * falling back to direct/local institutional records only when backend functions are unreachable.
- * Never returns a false-positive "verified" status when a certificate cannot be authenticated.
+ * Verifies a certificate strictly on the server via Supabase Edge Functions.
+ * Fails closed ("unavailable" or "inconclusive") if backend services cannot be reached.
+ * Never overrides server verification with client-side localStorage records.
  */
 export async function verifyCertificateById(
   certificateId: string,
-  options?: { isLocalUser?: boolean; recruiterId?: string }
+  options?: {
+    userCertificateId?: string;
+    fileSha256?: string;
+    aiSupportingEvidence?: {
+      source?: string;
+      ocr_confidence?: number;
+      extracted_code_matched?: boolean;
+    };
+    requireAuthenticated?: boolean;
+  }
 ): Promise<CertificateVerificationResponse> {
   const cleanCode = certificateId.trim();
   if (!cleanCode) {
@@ -109,13 +108,16 @@ export async function verifyCertificateById(
     };
   }
 
-  let backendResponded = false;
-
-  // 1. Primary verification via verify-certificate edge function (verify_jwt = false)
   try {
-    const payload: Record<string, string> = { certificate_id: cleanCode };
-    if (options?.recruiterId) {
-      payload.recruiter_id = options.recruiterId;
+    const payload: Record<string, unknown> = { certificate_id: cleanCode };
+    if (options?.userCertificateId) {
+      payload.user_certificate_id = options.userCertificateId;
+    }
+    if (options?.fileSha256) {
+      payload.file_sha256 = options.fileSha256;
+    }
+    if (options?.aiSupportingEvidence) {
+      payload.ai_supporting_evidence = options.aiSupportingEvidence;
     }
 
     const { data, error } = await supabase.functions.invoke("verify-certificate", {
@@ -123,34 +125,43 @@ export async function verifyCertificateById(
     });
 
     if (!error && data && typeof data === "object") {
-      if (data.status === "verified") {
+      const serverStatus = String(data.status || "inconclusive") as VerificationOutcomeStatus;
+      if (VALID_SERVER_STATUSES.has(serverStatus)) {
         return {
-          status: "verified",
-          trust_score: typeof data.trust_score === "number" ? data.trust_score : 100,
-          message: data.message || "Certificate Verified Successfully",
+          status: serverStatus,
+          trust_score:
+            serverStatus === "verified" && typeof data.trust_score === "number"
+              ? data.trust_score
+              : 0,
+          message:
+            typeof data.message === "string" && data.message.trim()
+              ? data.message
+              : "Verification completed.",
           student_name: data.student_name,
           course_name: data.course_name,
           issue_date: data.issue_date,
         };
       }
-      if (data.status === "not_found") {
-        backendResponded = true;
-        const localMatch = findLocalIssuedCertificate(cleanCode);
-        if (localMatch) {
-          return verifyViaLocalRecord(localMatch);
-        }
-        return {
-          status: "not_found",
-          trust_score: 0,
-          message: data.message || "Certificate Not Found",
-        };
-      }
+      return {
+        status: "inconclusive",
+        trust_score: 0,
+        message: "Verification result could not be conclusively validated.",
+      };
     }
   } catch (err) {
     console.warn("verify-certificate edge function unavailable:", err);
   }
 
-  // 2. Secondary verification via public-verify edge function
+  if (options?.requireAuthenticated || options?.userCertificateId) {
+    return {
+      status: "unavailable",
+      trust_score: 0,
+      message:
+        "Unable to verify certificate: authenticated verification service is unreachable.",
+    };
+  }
+
+  // Secondary non-PII public lookup only when not mutating a portfolio record
   try {
     const { data, error } = await supabase.functions.invoke("public-verify", {
       body: { certificateId: cleanCode },
@@ -158,7 +169,8 @@ export async function verifyCertificateById(
 
     if (!error && data && typeof data === "object") {
       if (data.found && data.certificate) {
-        if (data.certificate.status === "verified") {
+        const certStatus = String(data.certificate.status || "").toLowerCase();
+        if (certStatus === "verified") {
           return {
             status: "verified",
             trust_score: 100,
@@ -168,22 +180,28 @@ export async function verifyCertificateById(
             issue_date: data.certificate.issueDate ?? undefined,
           };
         }
+        if (certStatus === "revoked") {
+          return {
+            status: "revoked",
+            trust_score: 0,
+            message: "Certificate was revoked by the issuing institution.",
+          };
+        }
+        if (certStatus === "expired") {
+          return {
+            status: "expired",
+            trust_score: 0,
+            message: "Certificate has expired.",
+          };
+        }
         return {
-          status: "not_found",
+          status: "inconclusive",
           trust_score: 0,
-          message:
-            data.certificate.status === "failed"
-              ? "Certificate verification failed."
-              : "Certificate is pending institutional verification.",
+          message: "Certificate authenticity could not be established.",
         };
       }
 
       if (data.found === false) {
-        backendResponded = true;
-        const localMatch = findLocalIssuedCertificate(cleanCode);
-        if (localMatch) {
-          return verifyViaLocalRecord(localMatch);
-        }
         return {
           status: "not_found",
           trust_score: 0,
@@ -195,47 +213,30 @@ export async function verifyCertificateById(
     console.warn("public-verify edge function unavailable:", err);
   }
 
-  // 3. Offline / fallback institutional lookup (local storage + direct query if permitted)
-  const localMatch = findLocalIssuedCertificate(cleanCode);
-  if (localMatch) {
-    return verifyViaLocalRecord(localMatch);
-  }
-
-  if (!options?.isLocalUser) {
-    try {
-      const { data: issuedCert, error: dbError } = await supabase
-        .from("issued_certificates")
-        .select("*")
-        .eq("certificate_id", cleanCode)
-        .maybeSingle();
-
-      if (!dbError && issuedCert) {
-        return {
-          status: "verified",
-          trust_score: 100,
-          message: "Verified against institutional issuance record",
-          student_name: issuedCert.student_name,
-          course_name: issuedCert.course_name,
-          issue_date: issuedCert.issue_date,
-        };
-      }
-    } catch {
-      // Direct query unavailable or blocked by RLS
-    }
-  }
-
-  if (backendResponded || readLocalIssuedCertificates().length > 0) {
-    return {
-      status: "not_found",
-      trust_score: 0,
-      message: "Certificate ID not found in institutional records. Please check the Certificate ID and try again.",
-    };
-  }
-
   return {
     status: "unavailable",
     trust_score: 0,
     message:
-      "Unable to verify certificate: verification service is unreachable and no matching institutional record was found.",
+      "Unable to verify certificate: verification service is currently unreachable.",
   };
+}
+
+export async function verifyPublicCertificateLookup(params: {
+  certificateId?: string;
+  shareToken?: string;
+}): Promise<PublicShareVerificationResponse> {
+  const body: Record<string, string> = {};
+  if (params.shareToken?.trim()) {
+    body.shareToken = params.shareToken.trim();
+  } else if (params.certificateId?.trim()) {
+    body.certificateId = params.certificateId.trim();
+  } else {
+    return { found: false, message: "Certificate ID or verification token is required." };
+  }
+
+  const { data, error } = await supabase.functions.invoke("public-verify", { body });
+  if (error || !data || typeof data !== "object") {
+    throw error || new Error("Verification service unavailable");
+  }
+  return data as PublicShareVerificationResponse;
 }

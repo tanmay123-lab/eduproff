@@ -108,6 +108,11 @@ const RecruiterDashboard = lazyWithRetry(() => import("./pages/recruiter/Recruit
 const RecruiterOverview = lazyWithRetry(() => import("./pages/recruiter/RecruiterOverview"));
 const RecruiterStudents = lazyWithRetry(() => import("./pages/recruiter/RecruiterStudents"));
 const RecruiterShortlist = lazyWithRetry(() => import("./pages/recruiter/RecruiterShortlist"));
+const AdminDashboard = lazyWithRetry(() => import("./pages/admin/AdminDashboard"));
+const AdminOverview = lazyWithRetry(() => import("./pages/admin/AdminOverview"));
+const AdminCertificates = lazyWithRetry(() => import("./pages/admin/AdminCertificates"));
+const AdminUsers = lazyWithRetry(() => import("./pages/admin/AdminUsers"));
+const AdminAuditLogs = lazyWithRetry(() => import("./pages/admin/AdminAuditLogs"));
 
 const queryClient = new QueryClient();
 
@@ -204,6 +209,12 @@ const App = () => (
                 <Route path="certificates" element={<IssuedCertificates />} />
                 <Route path="logs" element={<VerificationLogs />} />
                 <Route path="analytics" element={<InstitutionAnalytics />} />
+              </Route>
+              <Route path="/admin" element={<AdminDashboard />}>
+                <Route index element={<AdminOverview />} />
+                <Route path="certificates" element={<AdminCertificates />} />
+                <Route path="users" element={<AdminUsers />} />
+                <Route path="logs" element={<AdminAuditLogs />} />
               </Route>
               <Route path="/support" element={<Support />} />
               <Route path="/careers" element={<Careers />} />

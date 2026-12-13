@@ -43,8 +43,7 @@ const RecruiterVerify = () => {
 
     try {
       const res = await verifyCertificateById(certificateId.trim(), {
-        isLocalUser: user?.id?.startsWith("usr_"),
-        recruiterId: user?.id,
+        requireAuthenticated: true,
       });
 
       if (res.status === "unavailable") {

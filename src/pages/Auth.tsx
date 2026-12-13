@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Layout } from "@/components/layout/Layout";
 import { TermsAcceptanceDialog } from "@/components/auth/TermsAcceptanceDialog";
 import { useAuth } from "@/hooks/useAuth";
+import { getDashboardPath } from "@/lib/routes";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { GraduationCap, Users, Mail, Lock, User, Sparkles, ArrowRight, ArrowLeft, Building2, Check, FileText } from "lucide-react";
@@ -14,7 +15,7 @@ import { z } from "zod";
 
 const authSchema = z.object({
   email: z.string().trim().email({ message: "Please enter a valid email address" }),
-  password: z.string().min(6, { message: "Password must be at least 6 characters" }),
+  password: z.string().min(10, { message: "Password must be at least 10 characters" }),
   fullName: z.string().trim().min(2, { message: "Name must be at least 2 characters" }).optional(),
 });
 
@@ -62,7 +63,7 @@ const Auth = () => {
     }
     if (hasRedirectedRef.current) return;
     hasRedirectedRef.current = true;
-    const target = role === "recruiter" ? "/recruiter" : role === "institution" ? "/institution" : "/student";
+    const target = getDashboardPath(role);
     navigate(target, { replace: true });
   }, [user, role, loading, recovering, navigate, isSubmitting]);
 
@@ -133,6 +134,7 @@ const Auth = () => {
           return;
         }
         setMode("login");
+        await supabase.auth.signOut({ scope: "global" });
         await signOut();
         toast({ title: "Password updated" });
       } else if (mode === "forgot-password") {
@@ -146,7 +148,7 @@ const Auth = () => {
           setMode("login");
         }
       } else if (mode === "signup" && selectedRole) {
-        const { error, confirmationRequired } = await signUp(email, password, fullName, selectedRole);
+        const { error, confirmationRequired, roleRequestPending } = await signUp(email, password, fullName, selectedRole);
         if (error) {
           const msg = error.message?.toLowerCase() || "";
           const status = "status" in error && typeof (error as { status?: unknown }).status === "number"
@@ -180,12 +182,19 @@ const Auth = () => {
             });
           }
         } else if (confirmationRequired) {
-          toast({ title: "Check your email", description: "Follow the confirmation link to finish signing up." });
+          toast({
+            title: "Check your email",
+            description: roleRequestPending
+              ? "Confirm your email, then submit your organization verification request from your dashboard for admin approval."
+              : "Follow the confirmation link to finish signing up.",
+          });
           setMode("login");
         } else {
           toast({
-            title: "Welcome to EduProof! 🎉",
-            description: "Your account starts with candidate access. Recruiter and institution access requires approval.",
+            title: "Welcome to EduProff! 🎉",
+            description: roleRequestPending
+              ? "Your account starts with Candidate access. Submit a verification request from your dashboard for Recruiter or Institution approval."
+              : "Your candidate account is ready.",
           });
           navigate("/student", { replace: true });
         }
@@ -237,20 +246,13 @@ const Auth = () => {
 
     setIsGoogleSubmitting(true);
     try {
-      const roleChoice = mode === "signup" && selectedRole ? selectedRole : undefined;
-      const { error, offlineFallback } = await signInWithGoogle(roleChoice);
+      const { error } = await signInWithGoogle();
       if (error) {
         toast({
           title: "Google sign-in failed",
           description: error.message || "Please try again.",
           variant: "destructive",
         });
-      } else if (offlineFallback) {
-        toast({
-          title: "Signed in with Demo Google Account",
-          description: "Supabase backend is currently unreachable, so you are using an offline demo session.",
-        });
-        navigate("/student", { replace: true });
       }
     } finally {
       setIsGoogleSubmitting(false);
@@ -336,7 +338,7 @@ const Auth = () => {
         return {
           badge: "Get Started",
           title: "Create Your Account ✨",
-          description: "New accounts start with candidate access. Recruiter and institution access requires approval.",
+          description: "New accounts start with Candidate access. Recruiter and Institution privileges require admin verification.",
         };
       default:
         return {

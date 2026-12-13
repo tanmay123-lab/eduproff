@@ -9,12 +9,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  isSafeSignedHttpsUrl,
   resolveCertificateFileUrl,
   type ResolvedCertificateFile,
   type StudentCandidate,
   type UploadedCertificate,
 } from "@/services/recruiterTalentService";
-import { verifyCertificateById } from "@/services/certificateVerificationService";
+import { verifyCertificateById, type VerificationOutcomeStatus } from "@/services/certificateVerificationService";
 import { useAuth } from "@/hooks/useAuth";
 import { AuthenticityBadge } from "./AuthenticityBadge";
 import {
@@ -56,7 +57,7 @@ export function RecruiterCertificateInspector({
   const [verifyCode, setVerifyCode] = useState("");
   const [checkingCode, setCheckingCode] = useState(false);
   const [liveCheckResult, setLiveCheckResult] = useState<{
-    status: "verified" | "not_found" | "unavailable";
+    status: VerificationOutcomeStatus;
     message: string;
     studentName?: string;
     courseName?: string;
@@ -72,7 +73,7 @@ export function RecruiterCertificateInspector({
       return;
     }
 
-    setVerifyCode(certificate.certificateId);
+    setVerifyCode(certificate.hasInstitutionalCode ? certificate.certificateId : "");
 
     if (!certificate.certificateUrl) {
       setResolvedFile({ url: null, kind: "none" });
@@ -100,8 +101,7 @@ export function RecruiterCertificateInspector({
     setLiveCheckResult(null);
     try {
       const res = await verifyCertificateById(verifyCode.trim(), {
-        isLocalUser: user?.id?.startsWith("usr_"),
-        recruiterId: user?.id,
+        requireAuthenticated: true,
       });
       setLiveCheckResult({
         status: res.status,
@@ -243,7 +243,7 @@ export function RecruiterCertificateInspector({
                 <FileText className="w-4 h-4 text-primary" />
                 Uploaded Certificate Document
               </h4>
-              {resolvedFile.url && (
+              {isSafeSignedHttpsUrl(resolvedFile.url) && resolvedFile.url && (
                 <a
                   href={resolvedFile.url}
                   target="_blank"
@@ -261,7 +261,7 @@ export function RecruiterCertificateInspector({
                 <Loader2 className="w-6 h-6 animate-spin text-primary" />
                 <p className="text-xs text-muted-foreground">Loading uploaded certificate...</p>
               </div>
-            ) : resolvedFile.url && resolvedFile.kind === "image" ? (
+            ) : isSafeSignedHttpsUrl(resolvedFile.url) && resolvedFile.url && resolvedFile.kind === "image" ? (
               <div className="rounded-2xl border border-border/60 overflow-hidden bg-muted/20">
                 <img
                   src={resolvedFile.url}
@@ -269,10 +269,12 @@ export function RecruiterCertificateInspector({
                   className="w-full max-h-80 object-contain bg-background"
                 />
               </div>
-            ) : resolvedFile.url && resolvedFile.kind === "pdf" ? (
+            ) : isSafeSignedHttpsUrl(resolvedFile.url) && resolvedFile.url && resolvedFile.kind === "pdf" ? (
               <div className="rounded-2xl border border-border/60 overflow-hidden bg-muted/20">
                 <iframe
                   src={resolvedFile.url}
+                  sandbox="allow-same-origin"
+                  referrerPolicy="no-referrer"
                   title={`${student.name} - ${certificate.title}`}
                   className="w-full h-72 bg-background"
                 />
